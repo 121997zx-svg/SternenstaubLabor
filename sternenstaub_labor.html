@@ -1,0 +1,3477 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sternenstaub-Labor — Incremental Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+          },
+          colors: {
+            cosmic: {
+              950: '#060814',
+              900: '#0b0f24',
+              800: '#121936',
+              700: '#1c264f',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Benutzerdefinierte Animationen & kosmische Optik */
+    body {
+      background-color: #060814;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+
+    body.reduce-motion .orbit-ring,
+    body.reduce-motion .orbit-ring-reverse,
+    body.reduce-motion .anomaly-pulse {
+      animation: none !important;
+    }
+
+    .cosmic-bg {
+      background:
+        radial-gradient(circle at 15% 20%, rgba(99, 102, 241, 0.16), transparent 45%),
+        radial-gradient(circle at 85% 15%, rgba(236, 72, 153, 0.14), transparent 40%),
+        radial-gradient(circle at 50% 85%, rgba(34, 211, 238, 0.12), transparent 50%),
+        #060814;
+    }
+
+    .glass-panel {
+      background: rgba(15, 22, 48, 0.75);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: 0 12px 35px -10px rgba(0, 0, 0, 0.65);
+    }
+
+    .stardust-core {
+      background: radial-gradient(circle at 32% 30%, #ffffff 0%, #a5f3fc 22%, #6366f1 58%, #31105f 100%);
+      box-shadow:
+        0 0 35px rgba(99, 102, 241, 0.55),
+        0 0 75px rgba(34, 211, 238, 0.35),
+        inset 0 0 24px rgba(255, 255, 255, 0.55);
+      transition: transform 0.11s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+    }
+
+    .stardust-core.overdrive-active {
+      background: radial-gradient(circle at 32% 30%, #ffffff 0%, #fde047 22%, #ec4899 58%, #4c1d95 100%);
+      box-shadow:
+        0 0 55px rgba(236, 72, 153, 0.8),
+        0 0 110px rgba(250, 204, 21, 0.45),
+        inset 0 0 32px rgba(255, 255, 255, 0.85);
+    }
+
+    .stardust-core:hover {
+      box-shadow:
+        0 0 48px rgba(129, 140, 248, 0.75),
+        0 0 95px rgba(34, 211, 238, 0.5),
+        inset 0 0 30px rgba(255, 255, 255, 0.7);
+    }
+
+    .stardust-core:active,
+    .stardust-core.is-pressed {
+      transform: scale(0.93);
+    }
+
+    @keyframes slowSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes anomalyFloat {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-5px) scale(1.03); }
+    }
+
+    .orbit-ring {
+      animation: slowSpin 24s linear infinite;
+    }
+
+    .orbit-ring-reverse {
+      animation: slowSpin 38s linear infinite reverse;
+    }
+
+    .anomaly-pulse {
+      animation: anomalyFloat 2.4s ease-in-out infinite;
+    }
+
+    @keyframes floatUpFade {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(0.92);
+      }
+      25% {
+        opacity: 1;
+        transform: translate(-50%, -18px) scale(1.05);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -78px) scale(0.96);
+      }
+    }
+
+    .floating-number {
+      position: fixed;
+      pointer-events: none;
+      font-family: 'Space Grotesk', Inter, sans-serif;
+      font-weight: 700;
+      z-index: 60;
+      animation: floatUpFade 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+      user-select: none;
+    }
+
+    @keyframes particleBurst {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.15);
+      }
+    }
+
+    .burst-particle {
+      position: fixed;
+      pointer-events: none;
+      border-radius: 9999px;
+      z-index: 55;
+      animation: particleBurst 0.65s ease-out forwards;
+    }
+
+    /* Schmale Scrollbars für Listen */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.45);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(129, 140, 248, 0.7);
+    }
+  </style>
+</head>
+<body class="cosmic-bg min-h-screen flex flex-col selection:bg-indigo-500/30 selection:text-indigo-200">
+  <!-- Oberste Kopfzeile mit Ressourcen, Status & Steuerung -->
+  <header class="sticky top-0 z-30 glass-panel border-b border-slate-700/60">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l1.9 4.8L19 9.7l-3.8 3.5 1 5.3L12 15.8l-5.2 2.7 1-5.3L5 9.7l5.1-1.9L12 3z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            Sternenstaub-Labor
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+              v3.0
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400 hidden sm:block">
+            Sektor: <strong id="header-sector-name" class="text-cyan-300"> Orion-Saum</strong> • Relikte, Runen, Rebirth, Supernova &amp; Evolution
+          </p>
+        </div>
+      </div>
+
+      <!-- Kompakte Live-Ressourcen in der Topbar -->
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-cyan-500/30 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+          <span class="text-[11px] text-slate-400">SD:</span>
+          <span id="header-stardust" class="font-display font-bold text-xs sm:text-sm text-cyan-300">0</span>
+        </div>
+
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-purple-500/30 flex items-center gap-1.5">
+          <span class="text-[11px] text-slate-400">SD/s:</span>
+          <span id="header-sps" class="font-display font-bold text-xs sm:text-sm text-purple-300">0/s</span>
+        </div>
+
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-amber-500/30 flex items-center gap-1.5">
+          <span class="text-[11px] text-slate-400">KE:</span>
+          <span id="header-energy" class="font-display font-bold text-xs sm:text-sm text-amber-300">0</span>
+          <span id="header-plasma" class="text-[10px] text-sky-300 hidden xl:inline">| PL: 0</span>
+        </div>
+
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-teal-500/30 flex items-center gap-1.5">
+          <span class="text-[11px] text-slate-400">RS:</span>
+          <span id="header-shards" class="font-display font-bold text-xs sm:text-sm text-teal-300">0</span>
+        </div>
+
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-sky-500/30 flex items-center gap-1.5">
+          <span class="text-[11px] text-slate-400">RF:</span>
+          <span id="header-sparks" class="font-display font-bold text-xs sm:text-sm text-sky-300">0</span>
+        </div>
+
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-fuchsia-500/30 flex items-center gap-1.5">
+          <span class="text-[11px] text-slate-400">DM:</span>
+          <span id="header-dm" class="font-display font-bold text-xs sm:text-sm text-fuchsia-300">0</span>
+        </div>
+
+        <div class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 border border-emerald-500/30 flex items-center gap-1.5">
+          <span class="text-[11px] text-slate-400">DNA:</span>
+          <span id="header-dna" class="font-display font-bold text-xs sm:text-sm text-emerald-300">0</span>
+        </div>
+
+        <!-- Sound-Toggle -->
+        <button
+          id="sound-toggle-btn"
+          type="button"
+          aria-label="Soundeffekte umschalten"
+          class="px-2.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-xs font-medium text-slate-200 transition flex items-center gap-1 cursor-pointer"
+        >
+          <span id="sound-icon">🔊</span>
+        </button>
+
+        <!-- Schneller Speicher-Button -->
+        <button
+          id="quick-save-btn"
+          type="button"
+          class="px-2.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-xs font-medium text-slate-200 transition flex items-center gap-1 cursor-pointer"
+          title="Jetzt speichern"
+        >
+          <span>💾</span>
+          <span class="hidden sm:inline">Sichern</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Erweiterte Tab-Navigation -->
+    <nav aria-label="Spielbereiche" class="max-w-7xl mx-auto px-4 sm:px-6 pb-2.5 flex items-center gap-1.5 sm:gap-2 overflow-x-auto custom-scroll">
+      <button type="button" data-tab="lab" class="tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer">
+        🧪 Labor &amp; Anlagen
+      </button>
+      <button type="button" data-tab="upgrades" class="tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer">
+        🔬 Forschung &amp; Synergien
+      </button>
+      <button type="button" data-tab="relics" class="tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer">
+        🏺 Relikte
+      </button>
+      <button type="button" data-tab="runes" class="tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer">
+         runes ᚱ Runen-Matrix
+      </button>
+      <button type="button" data-tab="resets" class="tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer">
+        ♻️ Rebirth / Supernova / Evolution
+      </button>
+      <button type="button" data-tab="sectors" class="tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer">
+        🌌 Sektoren
+      </button>
+      <button type="button" data-tab="automation" class="tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer">
+        🤖 Automatisierung
+      </button>
+      <button type="button" data-tab="stats" class="tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer">
+        🏆 Meilensteine &amp; Chronik
+      </button>
+      <button type="button" data-tab="settings" class="tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer">
+        ⚙️ Einstellungen
+      </button>
+    </nav>
+  </header>
+
+  <!-- Rückkehr-Banner für Offline-Fortschritt -->
+  <div id="offline-banner" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4">
+    <div class="glass-panel rounded-2xl p-4 border border-cyan-400/40 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl">🛸</span>
+        <div>
+          <div class="font-display font-bold text-sm text-cyan-200">Willkommen zurück im Labor!</div>
+          <p id="offline-summary-text" class="text-xs text-slate-300 mt-0.5"></p>
+        </div>
+      </div>
+      <button
+        id="dismiss-offline-btn"
+        type="button"
+        class="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 text-xs font-semibold transition cursor-pointer"
+      >
+        Verstanden
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast-Benachrichtigungen -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Hauptinhalt je nach aktivem Tab -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5">
+    <!-- TAB 1: LABOR (Kern, Aktive Fähigkeiten, Anomalien, KE & Plasma, 12 Generatoren) -->
+    <section id="tab-lab" class="tab-panel grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Linke Spalte: Sternenstaub-Kern, Resonanz-Overdrive, Kosmischer Puls, Anomalien & KE/Plasma -->
+      <div class="lg:col-span-4 flex flex-col gap-5">
+        <div class="glass-panel rounded-2xl p-5 sm:p-6 flex flex-col items-center text-center relative overflow-hidden">
+          <div class="w-full flex items-center justify-between text-xs text-slate-400 mb-2">
+            <span class="uppercase tracking-wider font-semibold text-indigo-300">Sammel-Kern</span>
+            <span id="click-power-badge" class="px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-200 border border-indigo-400/25 font-medium">
+              +1 SD / Klick
+            </span>
+          </div>
+
+          <div class="my-1.5">
+            <div id="main-stardust" class="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+              0
+            </div>
+            <div class="text-xs sm:text-sm text-cyan-300/90 font-medium mt-0.5">
+              Sternenstaub (<span id="main-sps">0,0</span> SD/s)
+            </div>
+          </div>
+
+          <!-- Interaktiver Klick-Button -->
+          <div class="relative my-5 flex items-center justify-center w-52 h-52 sm:w-56 sm:h-56">
+            <div class="absolute inset-1 rounded-full border border-dashed border-cyan-400/35 orbit-ring pointer-events-none"></div>
+            <div class="absolute inset-5 rounded-full border border-purple-400/30 orbit-ring-reverse pointer-events-none"></div>
+
+            <button
+              id="collect-btn"
+              type="button"
+              aria-label="Sternenstaub sammeln"
+              class="stardust-core relative w-36 h-36 sm:w-40 sm:h-40 rounded-full flex flex-col items-center justify-center cursor-pointer select-none focus:outline-none focus:ring-4 focus:ring-cyan-400/40"
+            >
+              <span class="text-3xl sm:text-4xl drop-shadow">✦</span>
+              <span class="font-display font-bold text-sm sm:text-base text-slate-950 tracking-wide mt-1">
+                ERNTEN
+              </span>
+              <span id="btn-click-sub" class="text-[11px] font-semibold text-slate-900/80">
+                +1 SD
+              </span>
+            </button>
+          </div>
+
+          <!-- Kosmische Anomalie / Quanten-Fokus Banner -->
+          <div id="anomaly-box" class="w-full rounded-xl bg-gradient-to-r from-fuchsia-950/70 via-indigo-950/70 to-cyan-950/70 border border-fuchsia-400/40 p-3 mb-3 text-left anomaly-pulse">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">🌀</span>
+                <div>
+                  <div id="anomaly-title" class="text-xs font-bold text-fuchsia-200">Quanten-Riss aktiv!</div>
+                  <div id="anomaly-desc" class="text-[11px] text-slate-300">Sofort-Ausbeute an SD, KE &amp; Runensplittern</div>
+                </div>
+              </div>
+              <button
+                id="claim-anomaly-btn"
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold text-xs transition shrink-0 cursor-pointer"
+              >
+                Anzapfen (<span id="anomaly-timer">15s</span>)
+              </button>
+            </div>
+          </div>
+
+          <!-- Resonanz-Overdrive-Leiste durch aktives Klicken -->
+          <div class="w-full rounded-xl bg-slate-900/80 border border-slate-800 p-3 text-left mb-3">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="font-semibold text-pink-300 flex items-center gap-1">
+                <span>🔥</span> Resonanz-Ladung
+              </span>
+              <span id="resonance-status" class="font-mono text-slate-300">0%</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                id="resonance-bar-fill"
+                class="h-full w-0 rounded-full bg-gradient-to-r from-indigo-500 via-pink-500 to-amber-400 transition-all duration-100"
+              ></div>
+            </div>
+            <p id="resonance-hint" class="text-[11px] text-slate-400 mt-1.5">
+              Klicke aktiv für <strong class="text-pink-200">2,5x Ertrag (10s)</strong> bei 100% Ladung.
+            </p>
+          </div>
+
+          <!-- Aktive Fähigkeit: Kosmischer Puls -->
+          <button
+            id="cosmic-pulse-btn"
+            type="button"
+            class="w-full py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-cyan-600/30 to-indigo-600/30 hover:from-cyan-500/45 hover:to-indigo-500/45 disabled:opacity-50 disabled:cursor-not-allowed border border-cyan-400/40 text-cyan-100 text-xs font-semibold transition flex items-center justify-between cursor-pointer"
+          >
+            <span class="flex items-center gap-1.5">
+              <span>💫</span> Kosmischer Puls (+15s SD/s &amp; Boost)
+            </span>
+            <span id="pulse-cooldown-label" class="font-mono text-cyan-300">Bereit</span>
+          </button>
+        </div>
+
+        <!-- Kosmische Energie (KE) & Kosmisches Plasma (PL) Modul -->
+        <div class="glass-panel rounded-2xl p-5 border border-amber-500/25">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div>
+              <h2 class="font-display text-base font-bold text-amber-300 flex items-center gap-1.5">
+                <span>⚡</span> Kosmische Energie &amp; Plasma
+              </h2>
+              <p class="text-xs text-slate-400">
+                Bonus: <span id="energy-bonus-text" class="text-amber-200 font-semibold">+0% SD/s &amp; +0% Klick</span>
+              </p>
+            </div>
+            <div class="text-right">
+              <div id="energy-count" class="font-display font-bold text-xl text-amber-300">0 KE</div>
+              <div id="plasma-count" class="text-xs font-mono text-sky-300 font-semibold">0 Plasma (PL)</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+            <button
+              id="synthesize-energy-btn"
+              type="button"
+              class="py-2 px-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 disabled:opacity-40 disabled:cursor-not-allowed border border-amber-400/40 text-amber-200 text-xs font-semibold transition text-left cursor-pointer"
+            >
+              <div>Bündeln (+1 KE)</div>
+              <div id="energy-cost-label" class="font-mono text-[10px] text-amber-300/90 mt-0.5">250 SD</div>
+            </button>
+
+            <button
+              id="forge-plasma-btn"
+              type="button"
+              class="py-2 px-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-400/40 text-sky-200 text-xs font-semibold transition text-left cursor-pointer"
+            >
+              <div>Plasma (+1 PL)</div>
+              <div id="plasma-cost-label" class="font-mono text-[10px] text-sky-300/90 mt-0.5">Kostet 10 KE</div>
+            </button>
+
+            <button
+              id="convert-ke-to-sd-btn"
+              type="button"
+              class="py-2 px-2.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/35 disabled:opacity-40 disabled:cursor-not-allowed border border-purple-400/40 text-purple-200 text-xs font-semibold transition text-left cursor-pointer"
+            >
+              <div>KE → SD Schub</div>
+              <div id="ke-convert-label" class="font-mono text-[10px] text-purple-300/90 mt-0.5">Kostet 5 KE</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rechte 8 Spalten: Kaufmultiplikatoren + 12 Auto-Generatoren -->
+      <div class="lg:col-span-8 glass-panel rounded-2xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="font-display text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+              <span>🛰️</span> Kosmische Generatoren (12 Stufen)
+            </h2>
+            <p class="text-xs text-slate-400">
+              Stückzahl-Meilensteine bei 10, 25, 50, 100, 150, 200, 300 &amp; 500 Einheiten (+20% je Stufe)
+            </p>
+          </div>
+
+          <!-- Kaufmultiplikator-Wähler: 1x, 10x, 100x, Max -->
+          <div class="flex items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-700/80">
+            <span class="text-[11px] text-slate-400 px-2 hidden sm:inline">Kauf:</span>
+            <button type="button" data-buy-mult="1" class="buy-mult-btn px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer">1x</button>
+            <button type="button" data-buy-mult="10" class="buy-mult-btn px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer">10x</button>
+            <button type="button" data-buy-mult="100" class="buy-mult-btn px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer">100x</button>
+            <button type="button" data-buy-mult="max" class="buy-mult-btn px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer">Max</button>
+          </div>
+        </div>
+
+        <div id="generators-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-h-[54rem] overflow-y-auto custom-scroll pr-1"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: FORSCHUNG & SYNERGIEN (Klick-Upgrades, 16+ Forschungsprojekte, Synergien) -->
+    <section id="tab-upgrades" class="tab-panel hidden grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-5 flex flex-col gap-5">
+        <div class="glass-panel rounded-2xl p-5">
+          <h2 class="font-display text-lg font-bold text-white mb-1 flex items-center gap-2">
+            <span>🖱️</span> Klick-Verstärker
+          </h2>
+          <p class="text-xs text-slate-400 mb-3">Erhöhen die direkte Ausbeute jedes manuellen Klicks</p>
+          <div id="click-upgrades-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5">
+          <h2 class="font-display text-lg font-bold text-white mb-1 flex items-center gap-2">
+            <span>🔗</span> Generator-Synergien
+          </h2>
+          <p class="text-xs text-slate-400 mb-3">Kopplungen zwischen deinen Generatoren</p>
+          <div id="synergies-list" class="flex flex-col gap-2.5"></div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 glass-panel rounded-2xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="font-display text-lg font-bold text-white flex items-center gap-2">
+              <span>🔬</span> Forschungsmatrix (16 Projekte)
+            </h2>
+            <p class="text-xs text-slate-400">
+              Zweige: Kinetik &amp; Klicks, Generatoren, Energie &amp; Plasma, Relikte &amp; Runen, Evolution &amp; Raumzeit
+            </p>
+          </div>
+          <div class="flex items-center gap-1 flex-wrap">
+            <button type="button" data-res-branch="all" class="res-branch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer">Alle</button>
+            <button type="button" data-res-branch="Kinetik" class="res-branch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer">Kinetik</button>
+            <button type="button" data-res-branch="Generatoren" class="res-branch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer">Generatoren</button>
+            <button type="button" data-res-branch="Energie" class="res-branch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer">Energie</button>
+            <button type="button" data-res-branch="Relikte & Runen" class="res-branch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer">Relikte/Runen</button>
+            <button type="button" data-res-branch="Evolution" class="res-branch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer">Evolution</button>
+          </div>
+        </div>
+        <div id="research-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[48rem] overflow-y-auto custom-scroll pr-1"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: RELIKTE-SYSTEM (12+ Relikte, Seltenheiten, Ausgrabung, Aufwertung, Ausrüstungs-Slots) -->
+    <section id="tab-relics" class="tab-panel hidden space-y-5">
+      <div class="glass-panel rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display text-xl font-bold text-white flex items-center gap-2">
+            <span>🏺</span> Kosmische Reliktkammer &amp; Artefakte
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            Rüste bis zu <strong id="relic-slots-cap" class="text-amber-300">3 Relikte</strong> in aktiven Slots aus, um doppelte Resonanz-Stärke zu erzielen. Alle freigeschalteten Relikte gewähren bereits einen Grundbonus.
+          </p>
+        </div>
+        <button
+          id="excavate-relic-btn"
+          type="button"
+          class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-display font-bold text-xs sm:text-sm transition cursor-pointer"
+        >
+          <span>⛏️ Neue Ausgrabung</span>
+          <span id="excavate-cost-label" class="font-mono ml-1.5">(5.000 SD + 2 RS)</span>
+        </button>
+      </div>
+
+      <!-- Aktive Relikt-Slots -->
+      <div class="glass-panel rounded-2xl p-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2.5">Aktive Relikt-Slots (2x Slot-Verstärkung)</div>
+        <div id="equipped-relics-bar" class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+      </div>
+
+      <!-- Alle 12 Relikte -->
+      <div id="relics-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- TAB 4: RUNEN-SYSTEM (Runensplitter, 10+ Runen, 4 Sockel, Runen-Wörter / Synergien) -->
+    <section id="tab-runes" class="tab-panel hidden grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-5 flex flex-col gap-5">
+        <div class="glass-panel rounded-2xl p-5 border border-teal-500/30">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="font-display text-lg font-bold text-teal-300 flex items-center gap-2">
+              <span>💎</span> Runensplitter-Schmiede
+            </h2>
+            <span id="rune-shards-display" class="font-display font-bold text-lg text-teal-200">0 RS</span>
+          </div>
+          <p class="text-xs text-slate-400 mb-3">
+            Runensplitter werden zum Schmieden &amp; Stufenaufstieg von Runen benötigt. Du erhältst sie durch Anomalien, Rebirths, Meilensteine oder Umwandlung.
+          </p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              id="craft-shards-sd-btn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl bg-teal-500/20 hover:bg-teal-500/35 disabled:opacity-40 disabled:cursor-not-allowed border border-teal-400/40 text-teal-200 text-xs font-semibold transition text-left cursor-pointer"
+            >
+              <div>+2 Runensplitter</div>
+              <div id="shard-sd-cost" class="font-mono text-[10px] text-teal-300 mt-0.5">25.000 SD</div>
+            </button>
+
+            <button
+              id="craft-shards-dm-btn"
+              type="button"
+              class="py-2.5 px-3 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/35 disabled:opacity-40 disabled:cursor-not-allowed border border-fuchsia-400/40 text-fuchsia-200 text-xs font-semibold transition text-left cursor-pointer"
+            >
+              <div>+15 Runensplitter</div>
+              <div class="font-mono text-[10px] text-fuchsia-300 mt-0.5">Kostet 2 DM</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Runen-Sockel / Matrix -->
+        <div class="glass-panel rounded-2xl p-5 border border-cyan-500/25">
+          <h2 class="font-display text-base font-bold text-white mb-1">🔮 Runen-Matrix (4 Sockel)</h2>
+          <p class="text-xs text-slate-400 mb-3">Gesockelte Runen erhalten +50% Wirkung und können Runen-Wörter aktivieren.</p>
+          <div id="rune-sockets-list" class="grid grid-cols-2 gap-2.5 mb-4"></div>
+
+          <div class="text-xs font-bold text-cyan-300 uppercase tracking-wider mb-2">Aktive Runen-Wörter &amp; Synergien</div>
+          <div id="rune-words-list" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 glass-panel rounded-2xl p-5">
+        <h2 class="font-display text-lg font-bold text-white mb-1 flex items-center gap-2">
+          <span>ᚱ</span> Runen-Bibliothek (10 Runen)
+        </h2>
+        <p class="text-xs text-slate-400 mb-4">Schmiede neue Runen, erhöhe ihre Runenstufe und setze sie in die Matrix ein.</p>
+        <div id="runes-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[48rem] overflow-y-auto custom-scroll pr-1"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: MEHRSTUFEN-RESET-HIERARCHIE (REBIRTH -> SUPERNOVA -> EVOLUTION) -->
+    <section id="tab-resets" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- STUFE 1: REBIRTH -->
+        <div class="glass-panel rounded-2xl p-5 border border-sky-500/30 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                Reset-Stufe 1
+              </span>
+              <span id="rebirth-count-badge" class="text-xs font-mono text-sky-200">0 Rebirths</span>
+            </div>
+            <h2 class="font-display text-xl font-bold text-white flex items-center gap-2">
+              <span>🔄</span> Rebirth (Wiedergeburt)
+            </h2>
+            <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+              Schneller Wiedergeburts-Zyklus für <strong class="text-sky-300">Rebirth-Funken (RF)</strong> &amp; Runensplitter.
+            </p>
+
+            <div class="mt-3 p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] space-y-1.5">
+              <div class="flex justify-between">
+                <span class="text-slate-400">Schwelle (Lauf-SD):</span>
+                <span class="text-slate-200 font-mono">2.500 SD</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">Ertrag bei Rebirth:</span>
+                <span id="pending-rebirth-sparks" class="text-sky-300 font-bold">+0 RF</span>
+              </div>
+              <div class="flex justify-between text-emerald-300/90">
+                <span>Bleibt erhalten:</span>
+                <span>RS, Relikte, Runen, Forschung, Sektoren, DM, DNA</span>
+              </div>
+              <div class="flex justify-between text-rose-300/90">
+                <span>Wird zurückgesetzt:</span>
+                <span>Lauf-SD, KE, Plasma, Generatoren, Klick-Upgrades</span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            id="trigger-rebirth-btn"
+            type="button"
+            disabled
+            class="mt-4 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-500 hover:to-cyan-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-sm transition cursor-pointer"
+          >
+            Rebirth ausführen
+          </button>
+        </div>
+
+        <!-- STUFE 2: SUPERNOVA PRESTIGE -->
+        <div class="glass-panel rounded-2xl p-5 border border-pink-500/30 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-400/30">
+                Reset-Stufe 2
+              </span>
+              <span id="supernova-count-badge" class="text-xs font-mono text-pink-200">0 Supernovas</span>
+            </div>
+            <h2 class="font-display text-xl font-bold text-white flex items-center gap-2">
+              <span>💥</span> Supernova (Prestige)
+            </h2>
+            <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+              Sternenexplosion auf höherer Stufe für <strong class="text-fuchsia-300">Dunkle Materie (DM)</strong>.
+            </p>
+
+            <div class="mt-3 p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] space-y-1.5">
+              <div class="flex justify-between">
+                <span class="text-slate-400">Schwelle (Lauf-SD):</span>
+                <span class="text-slate-200 font-mono">10.000 SD</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">Ertrag bei Supernova:</span>
+                <span id="pending-dm-display" class="text-fuchsia-300 font-bold">+0 DM</span>
+              </div>
+              <div class="flex justify-between text-emerald-300/90">
+                <span>Bleibt erhalten:</span>
+                <span>DM, DNA, RF, RS, Relikte, Runen, Forschung, Sektoren</span>
+              </div>
+              <div class="flex justify-between text-rose-300/90">
+                <span>Wird zurückgesetzt:</span>
+                <span>Lauf-SD, KE, Plasma, Generatoren, Klick-Upgrades</span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            id="trigger-supernova-btn"
+            type="button"
+            disabled
+            class="mt-4 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-indigo-600 hover:from-pink-500 hover:via-fuchsia-500 hover:to-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-sm transition cursor-pointer"
+          >
+            Supernova zünden
+          </button>
+        </div>
+
+        <!-- STUFE 3: KOSMISCHE EVOLUTION -->
+        <div class="glass-panel rounded-2xl p-5 border border-emerald-500/35 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                Reset-Stufe 3 (Meta)
+              </span>
+              <span id="evolution-count-badge" class="text-xs font-mono text-emerald-200">0 Evolutionen</span>
+            </div>
+            <h2 class="font-display text-xl font-bold text-white flex items-center gap-2">
+              <span>🧬</span> Kosmische Evolution
+            </h2>
+            <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+              Tiefgreifender Meta-Reset für <strong class="text-emerald-300">Evolutions-DNA</strong>. Komprimiert Supernova-Fortschritt zu dauerhaften Traits.
+            </p>
+
+            <div class="mt-3 p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] space-y-1.5">
+              <div class="flex justify-between">
+                <span class="text-slate-400">Schwelle (Gesamt-DM):</span>
+                <span class="text-slate-200 font-mono">8 DM</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-400">Ertrag bei Evolution:</span>
+                <span id="pending-dna-display" class="text-emerald-300 font-bold">+0 DNA</span>
+              </div>
+              <div class="flex justify-between text-emerald-300/90">
+                <span>Bleibt erhalten:</span>
+                <span>DNA, Relikte, Runen, RS, Evolutions-Traits, Sektoren</span>
+              </div>
+              <div class="flex justify-between text-rose-300/90">
+                <span>Wird zurückgesetzt:</span>
+                <span>Lauf-SD, KE, Plasma, RF, DM, Generatoren, Forschung</span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            id="trigger-evolution-btn"
+            type="button"
+            disabled
+            class="mt-4 w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-sm transition cursor-pointer"
+          >
+            Evolution einleiten
+          </button>
+        </div>
+      </div>
+
+      <!-- Upgrade-Bäume für Rebirth, Supernova & Evolution -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="glass-panel rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-display text-base font-bold text-sky-300">🔄 Rebirth-Upgrades (10)</h3>
+            <span id="rebirth-sparks-balance" class="text-xs font-mono text-sky-200">0 RF</span>
+          </div>
+          <div id="rebirth-upgrades-list" class="space-y-2.5 max-h-[36rem] overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-display text-base font-bold text-fuchsia-300">🌑 Dunkle-Materie-Upgrades (10)</h3>
+            <span id="dm-shop-balance" class="text-xs font-mono text-fuchsia-200">0 DM</span>
+          </div>
+          <div id="dm-upgrades-list" class="space-y-2.5 max-h-[36rem] overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-display text-base font-bold text-emerald-300">🧬 Evolutions-Traits (12)</h3>
+            <span id="dna-shop-balance" class="text-xs font-mono text-emerald-200">0 DNA</span>
+          </div>
+          <div id="evo-upgrades-list" class="space-y-2.5 max-h-[36rem] overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: SEKTOREN (10+ Sektoren) -->
+    <section id="tab-sectors" class="tab-panel hidden">
+      <div class="glass-panel rounded-2xl p-5 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="font-display text-xl font-bold text-white flex items-center gap-2">
+              <span>🌌</span> Sternensektoren &amp; Expeditionen (10 Sektoren)
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Jeder Sektor bietet spezifische Multiplikatoren auf SD, KE, Runensplitter oder Dunkle Materie.
+            </p>
+          </div>
+          <span id="active-sector-badge" class="px-3 py-1.5 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 text-xs font-semibold">
+            Aktiv: Orion-Saum
+          </span>
+        </div>
+
+        <div id="sectors-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- TAB 7: AUTOMATISIERUNG & QoL -->
+    <section id="tab-automation" class="tab-panel hidden">
+      <div class="glass-panel rounded-2xl p-5 sm:p-6">
+        <h2 class="font-display text-xl font-bold text-white mb-1 flex items-center gap-2">
+          <span>🤖</span> Labor-Automatisierung
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-400 mb-4">
+          Schalte Automatisierungs-Module durch Forschung oder Rebirth/Supernova/Evolution frei und aktiviere sie nach Bedarf.
+        </p>
+        <div id="automation-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- TAB 8: MEILENSTEINE, STATISTIKEN & CHRONIK -->
+    <section id="tab-stats" class="tab-panel hidden grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-5 flex flex-col gap-5">
+        <div class="glass-panel rounded-2xl p-5">
+          <h2 class="font-display text-lg font-bold text-white mb-3 flex items-center gap-2">
+            <span>📊</span> Live-Laborstatistik
+          </h2>
+          <dl class="grid grid-cols-2 gap-2.5 text-xs">
+            <div class="p-3 rounded-xl bg-slate-900/75 border border-slate-800">
+              <dt class="text-slate-400">Gesamt geerntete SD</dt>
+              <dd id="stat-total-stardust" class="font-display font-bold text-sm text-white mt-1">0</dd>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/75 border border-slate-800">
+              <dt class="text-slate-400">Aktueller Lauf (SD)</dt>
+              <dd id="stat-run-stardust" class="font-display font-bold text-sm text-cyan-300 mt-1">0</dd>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/75 border border-slate-800">
+              <dt class="text-slate-400">Höchste Rate (SD/s)</dt>
+              <dd id="stat-peak-sps" class="font-display font-bold text-sm text-purple-300 mt-1">0/s</dd>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/75 border border-slate-800">
+              <dt class="text-slate-400">Manuelle Klicks</dt>
+              <dd id="stat-clicks" class="font-display font-bold text-sm text-indigo-300 mt-1">0</dd>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/75 border border-slate-800">
+              <dt class="text-slate-400">Rebirths / Supernovas</dt>
+              <dd id="stat-resets-12" class="font-display font-bold text-sm text-pink-300 mt-1">0 / 0</dd>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/75 border border-slate-800">
+              <dt class="text-slate-400">Evolutionen / Spielzeit</dt>
+              <dd id="stat-evo-time" class="font-display font-bold text-sm text-emerald-300 mt-1">0 • 0s</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5">
+          <h2 class="font-display text-base font-bold text-white mb-2.5 flex items-center gap-2">
+            <span>📜</span> Labor-Chronik
+          </h2>
+          <div id="chronicle-list" class="space-y-2 max-h-72 overflow-y-auto custom-scroll pr-1 text-xs"></div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 glass-panel rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-display text-lg font-bold text-white flex items-center gap-2">
+            <span>🏆</span> Meilensteine (22 Ziele)
+          </h2>
+          <span id="milestones-progress-label" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+            0 / 22
+          </span>
+        </div>
+        <div id="milestones-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[40rem] overflow-y-auto custom-scroll pr-1"></div>
+      </div>
+    </section>
+
+    <!-- TAB 9: EINSTELLUNGEN, EXPORT/IMPORT & RESET -->
+    <section id="tab-settings" class="tab-panel hidden grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-5 glass-panel rounded-2xl p-5 space-y-4">
+        <h2 class="font-display text-lg font-bold text-white flex items-center gap-2">
+          <span>⚙️</span> Anzeige &amp; Audio
+        </h2>
+
+        <div class="p-3.5 rounded-xl bg-slate-900/75 border border-slate-800 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-semibold text-white">Zahlenformatierung</div>
+            <div class="text-[11px] text-slate-400">Wortskala (K, M, Mrd., Bio. …) oder Wissenschaftlich</div>
+          </div>
+          <button
+            id="toggle-notation-btn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl bg-indigo-600/80 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer"
+          >
+            Wortskala
+          </button>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-900/75 border border-slate-800 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-semibold text-white">Partikel &amp; Orbital-Animationen</div>
+            <div class="text-[11px] text-slate-400">Visuelle Effekte beim Klicken &amp; Drehen</div>
+          </div>
+          <button
+            id="toggle-effects-btn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl bg-cyan-600/80 hover:bg-cyan-500 text-white text-xs font-semibold transition cursor-pointer"
+          >
+            Aktiviert
+          </button>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-900/75 border border-slate-800 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-xs font-semibold text-white">Web-Audio-Synthesizer</div>
+            <div class="text-[11px] text-slate-400">Klänge für Klicks, Käufe &amp; Resets</div>
+          </div>
+          <button
+            id="settings-sound-btn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl bg-purple-600/80 hover:bg-purple-500 text-white text-xs font-semibold transition cursor-pointer"
+          >
+            Ton An
+          </button>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 glass-panel rounded-2xl p-5">
+        <h2 class="font-display text-lg font-bold text-white mb-1 flex items-center gap-2">
+          <span>💾</span> Spielstand Export / Import &amp; Reset
+        </h2>
+        <p class="text-xs text-slate-400 mb-3">
+          Automatische Speicherung alle 5 Sekunden im Browser. Exportiere deinen Code zur Sicherung oder lade einen Spielstand.
+        </p>
+
+        <div class="flex flex-wrap gap-2 mb-3">
+          <button id="export-save-btn" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer">
+            Savegame kopieren
+          </button>
+          <button id="import-save-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer">
+            Aus Textfeld laden
+          </button>
+          <button id="hard-reset-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 text-xs font-semibold transition ml-auto cursor-pointer">
+            Komplett-Neustart
+          </button>
+        </div>
+
+        <textarea
+          id="save-code-textarea"
+          rows="4"
+          placeholder="Hier erscheint dein Export-Code oder du fügst einen gespeicherten Code zum Laden ein..."
+          class="w-full rounded-xl bg-slate-950/90 border border-slate-700 p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-400"
+        ></textarea>
+        <div id="save-modal-feedback" class="text-xs mt-2 min-h-[1.1rem] text-emerald-300"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * STERNENSTAUB-LABOR v3.0 — Massive Erweiterung:
+     * 12 Generatoren, Anomalien, KE & Plasma, 16 Forschungen, 12 Relikte,
+     * 10 Runen & Runen-Wörter, Rebirth -> Supernova -> Evolution, 10 Sektoren,
+     * Automatisierung, 22 Meilensteine & Labor-Chronik.
+     */
+
+    const STORAGE_KEY = 'sternenstaub_labor_save_v3';
+    const LEGACY_V2_KEY = 'sternenstaub_labor_save_v2';
+    const REBIRTH_THRESHOLD = 2500;
+    const SUPERNOVA_THRESHOLD = 10000;
+    const EVOLUTION_DM_THRESHOLD = 8;
+    const MAX_OFFLINE_SECONDS = 12 * 3600;
+
+    // Stückzahl-Meilensteine für Generatoren (je +20% eigener Bonus)
+    const UNIT_MILESTONES = [10, 25, 50, 100, 150, 200, 300, 500];
+
+    // 12 Generatoren
+    const GENERATOR_DEFS = [
+      { id: 'dust_harvester', name: 'Staubsammler', icon: '🛸', baseCost: 15, costScale: 1.15, baseSps: 0.75, desc: 'Leichte Drohnen sammeln feinen Sternenstaub.' },
+      { id: 'grav_probe', name: 'Gravitations-Sonde', icon: '🛰️', baseCost: 110, costScale: 1.15, baseSps: 5.0, desc: 'Bündelt mikroschwerkraft-gebundene Staubschleier.' },
+      { id: 'mag_collector', name: 'Magnetfeld-Kollektor', icon: '🧲', baseCost: 850, costScale: 1.16, baseSps: 31, desc: 'Fängt geladene Partikelströme mit Spulen ab.' },
+      { id: 'nebula_distiller', name: 'Nebel-Destillator', icon: '🌫️', baseCost: 6500, costScale: 1.16, baseSps: 190, desc: 'Destilliert Emissionsnebel zu reinem Sternenstaub.' },
+      { id: 'pulsar_relay', name: 'Pulsar-Relais', icon: '📡', baseCost: 52000, costScale: 1.17, baseSps: 1220, desc: 'Nutzt Rotationsimpulse eines Pulsars als Taktgeber.' },
+      { id: 'dyson_node', name: 'Dyson-Schwarm-Knoten', icon: '☀️', baseCost: 420000, costScale: 1.17, baseSps: 8100, desc: 'Modul eines gewaltigen stellaren Energienetzwerks.' },
+      { id: 'blackhole_extractor', name: 'Schwarzes-Loch-Extraktor', icon: '🕳️', baseCost: 3500000, costScale: 1.18, baseSps: 54000, desc: 'Erntet Materie nahe dem Ereignishorizont.' },
+      { id: 'quantum_forge', name: 'Quanten-Singularity-Schmiede', icon: '⚛️', baseCost: 30000000, costScale: 1.18, baseSps: 375000, desc: 'Materialisiert Sternenstaub aus Quantenfeldern.' },
+      { id: 'astral_loom', name: 'Astral-Webstuhl', icon: '🕸️', baseCost: 260000000, costScale: 1.19, baseSps: 2650000, desc: 'Verwebt kosmische Filamente zu dichten Staubströmen.' },
+      { id: 'void_monolith', name: 'Leere-Monolith', icon: '🗿', baseCost: 2400000000, costScale: 1.19, baseSps: 19200000, desc: 'Uraltes Bauwerk außerhalb normaler Raumzeit.' },
+      { id: 'chronos_engine', name: 'Chronos-Turbinenwerk', icon: '⏳', baseCost: 22000000000, costScale: 1.20, baseSps: 145000000, desc: 'Beschleunigt lokale Zeitfelder für maximale Ausbeute.' },
+      { id: 'multiverse_harvester', name: 'Multiversum-Reaktor', icon: '🌌', baseCost: 210000000000, costScale: 1.20, baseSps: 1120000000, desc: 'Zapft parallele Realitäten nach freiem Sternenstaub an.' }
+    ];
+
+    // Klick-Upgrades
+    const CLICK_UPGRADE_DEFS = [
+      { id: 'magnet', name: 'Gravitations-Greifer', icon: '🧲', baseCost: 25, costScale: 1.45, clickBonus: 1.3, desc: '+1,3 Basis-SD / Klick' },
+      { id: 'beam', name: 'Laser-Extraktor', icon: '⚡', baseCost: 220, costScale: 1.55, clickBonus: 9, desc: '+9 Basis-SD / Klick' },
+      { id: 'singularity', name: 'Mini-Singularität', icon: '🕳️', baseCost: 1900, costScale: 1.65, clickBonus: 62, desc: '+62 Basis-SD / Klick' },
+      { id: 'chrono', name: 'Chrono-Fokus', icon: '⏳', baseCost: 16500, costScale: 1.75, clickBonus: 420, desc: '+420 Basis-SD / Klick' },
+      { id: 'rift_lance', name: 'Riss-Lanze', icon: '🗡️', baseCost: 150000, costScale: 1.85, clickBonus: 3100, desc: '+3.100 Basis-SD / Klick' }
+    ];
+
+    // Generator-Synergien
+    const SYNERGY_DEFS = [
+      { id: 'syn_probe_harvester', name: 'Schwarm-Koordination', cost: 2500, desc: 'Jeder Staubsammler erhöht die Sonden-Effizienz um +1%.', check: (s) => (s.generators.dust_harvester || 0) >= 5 },
+      { id: 'syn_nebula_mag', name: 'Induktions-Kaskade', cost: 45000, desc: 'Jeder Nebel-Destillator steigert alle Generatoren um +2%.', check: (s) => (s.generators.nebula_distiller || 0) >= 3 },
+      { id: 'syn_dyson_pulsar', name: 'Stellare Synchronisation', cost: 650000, desc: 'Verdoppelt passive KE-Produktion und gibt +35% Klick-Kraft.', check: (s) => (s.generators.dyson_node || 0) >= 2 },
+      { id: 'syn_monolith_loom', name: 'Monolith-Resonanz', cost: 180000000, desc: 'Jeder Leere-Monolith steigert alle Generatoren um +3,5%.', check: (s) => (s.generators.void_monolith || 0) >= 2 }
+    ];
+
+    // 16 Forschungsprojekte über 5 Zweige
+    const RESEARCH_DEFS = [
+      { id: 'tachyon_coils', branch: 'Kinetik', name: 'Tachyonen-Spulen', maxLevel: 3, baseCost: 800, costScale: 4.5, desc: '+25% SD/s und +15% Klickstärke pro Stufe' },
+      { id: 'resonance_tuning', branch: 'Kinetik', name: 'Resonanz-Abstimmung', maxLevel: 3, baseCost: 9000, costScale: 5.5, desc: 'Schnellere Resonanz-Ladung & +20% Overdrive pro Stufe' },
+      { id: 'anomaly_scanner', branch: 'Kinetik', name: 'Anomalie-Sensorik', maxLevel: 3, baseCost: 45000, costScale: 6.0, desc: '+35% Anomalie-Belohnungen & häufigere Risse pro Stufe' },
+      { id: 'astral_harmonics', branch: 'Generatoren', name: 'Astrale Harmonie', maxLevel: 3, baseCost: 60000, costScale: 6.0, desc: '+45% Gesamte SD-Produktion pro Stufe' },
+      { id: 'bulk_assembly', branch: 'Generatoren', name: 'Nano-Fließband', maxLevel: 3, baseCost: 250000, costScale: 6.5, desc: '+30% Generator-Effizienz & +15% Klick pro Stufe' },
+      { id: 'omega_scale', branch: 'Generatoren', name: 'Omega-Verdichtung', maxLevel: 3, baseCost: 15000000, costScale: 7.0, desc: '+60% SD/s pro Stufe' },
+      { id: 'ke_dynamo', branch: 'Energie', name: 'Kosmischer Dynamo', maxLevel: 3, baseCost: 2500, costScale: 5.0, desc: '+0,5 passive KE/s und +12% KE-Effizienz pro Stufe' },
+      { id: 'plasma_containment', branch: 'Energie', name: 'Plasma-Eindämmung', maxLevel: 3, baseCost: 120000, costScale: 6.0, desc: 'Jedes Plasma gibt +15% SD/s & +10% Klick pro Stufe' },
+      { id: 'zero_point_tap', branch: 'Energie', name: 'Nullpunkt-Anzapfung', maxLevel: 2, baseCost: 5000000, costScale: 8.0, desc: 'Verdoppelt passiven KE- und Plasma-Ertrag pro Stufe' },
+      { id: 'relic_attunement', branch: 'Relikte & Runen', name: 'Relikt-Einstimmung', maxLevel: 3, baseCost: 35000, costScale: 5.5, desc: '+20% Stärke aller Relikte pro Stufe' },
+      { id: 'extra_relic_slot', branch: 'Relikte & Runen', name: 'Erweiterte Relikt-Fassung', maxLevel: 2, baseCost: 400000, costScale: 9.0, desc: '+1 aktiver Relikt-Slot pro Stufe (bis zu 5 Slots)' },
+      { id: 'rune_carving', branch: 'Relikte & Runen', name: 'Runen-Gravur', maxLevel: 3, baseCost: 85000, costScale: 5.8, desc: '+25% Runen-Wirkung & +1 RS bei Meilensteinen' },
+      { id: 'shard_harvest', branch: 'Relikte & Runen', name: 'Splitter-Destillation', maxLevel: 3, baseCost: 1800000, costScale: 6.5, desc: '+30% Runensplitter-Ausbeute aus allen Quellen pro Stufe' },
+      { id: 'evo_catalyst', branch: 'Evolution', name: 'Evolutions-Katalysator', maxLevel: 3, baseCost: 1200000, costScale: 7.0, desc: '+20% DNA-Ertrag bei Evolution pro Stufe' },
+      { id: 'spacetime_fold', branch: 'Evolution', name: 'Raumzeit-Faltung', maxLevel: 3, baseCost: 25000000, costScale: 7.5, desc: '+40% SD/s & +25% Rebirth/DM-Ausbeute pro Stufe' },
+      { id: 'auto_protocol', branch: 'Evolution', name: 'Auto-Protokoll', maxLevel: 1, baseCost: 500000, costScale: 1, desc: 'Schaltet Basis-Automatisierungen im Automatisierungs-Tab frei' }
+    ];
+
+    // 12 Relikte mit Seltenheitsgraden
+    const RELIC_DEFS = [
+      { id: 'sun_astrolabe', name: 'Sonnen-Astrolabium', rarity: 'Gewöhnlich', icon: '🧭', bonusText: '+18% SD/s pro Stufe', effect: (lvl) => ({ spsMult: 1 + lvl * 0.18 }) },
+      { id: 'star_prism', name: 'Sternenlicht-Prisma', rarity: 'Gewöhnlich', icon: '🔺', bonusText: '+22% Klick-Kraft pro Stufe', effect: (lvl) => ({ clickMult: 1 + lvl * 0.22 }) },
+      { id: 'chronos_pendulum', name: 'Chronos-Pendel', rarity: 'Selten', icon: '🕰️', bonusText: '+25% Offline-Ertrag & +12% SD/s pro Stufe', effect: (lvl) => ({ spsMult: 1 + lvl * 0.12, offlineBonus: lvl * 0.25 }) },
+      { id: 'aether_capacitor', name: 'Äther-Kondensator', rarity: 'Selten', icon: '🔋', bonusText: '+0,35 KE/s & +15% KE-Wirkung pro Stufe', effect: (lvl) => ({ kePerSec: lvl * 0.35, keEffMult: 1 + lvl * 0.15 }) },
+      { id: 'void_compass', name: 'Leere-Kompass', rarity: 'Selten', icon: '🧭', bonusText: '+15% Rebirth-Funken & +10% DM pro Stufe', effect: (lvl) => ({ rebirthMult: 1 + lvl * 0.15, dmMult: 1 + lvl * 0.10 }) },
+      { id: 'nebula_chalice', name: 'Nebel-Kelch', rarity: 'Episch', icon: '🏆', bonusText: '+35% SD/s & +15% Klick pro Stufe', effect: (lvl) => ({ spsMult: 1 + lvl * 0.35, clickMult: 1 + lvl * 0.15 }) },
+      { id: 'rune_tablet', name: 'Ur-Runentafel', rarity: 'Episch', icon: '📜', bonusText: '+25% Runen-Wirkung & +20% RS pro Stufe', effect: (lvl) => ({ runeMult: 1 + lvl * 0.25, shardMult: 1 + lvl * 0.20 }) },
+      { id: 'pulsar_heart', name: 'Pulsar-Herz', rarity: 'Episch', icon: '💓', bonusText: '+40% SD/s & +25% Overdrive pro Stufe', effect: (lvl) => ({ spsMult: 1 + lvl * 0.40, overdriveBonus: lvl * 0.25 }) },
+      { id: 'singularity_core', name: 'Singularitäts-Kern', rarity: 'Legendär', icon: '🌀', bonusText: '+55% SD/s & +40% Klick pro Stufe', effect: (lvl) => ({ spsMult: 1 + lvl * 0.55, clickMult: 1 + lvl * 0.40 }) },
+      { id: 'supernova_crown', name: 'Supernova-Krone', rarity: 'Legendär', icon: '👑', bonusText: '+25% DM-Ausbeute & +45% SD/s pro Stufe', effect: (lvl) => ({ dmMult: 1 + lvl * 0.25, spsMult: 1 + lvl * 0.45 }) },
+      { id: 'helix_codex', name: 'Helix-Kodex', rarity: 'Mythisch', icon: '🧬', bonusText: '+30% DNA-Ertrag & +60% SD/s pro Stufe', effect: (lvl) => ({ dnaMult: 1 + lvl * 0.30, spsMult: 1 + lvl * 0.60 }) },
+      { id: 'omega_relic', name: 'Omega-Relikt der Ewigkeit', rarity: 'Mythisch', icon: '✨', bonusText: '+75% SD/s, +50% Klick & +20% alle Reset-Währungen pro Stufe', effect: (lvl) => ({ spsMult: 1 + lvl * 0.75, clickMult: 1 + lvl * 0.50, rebirthMult: 1 + lvl * 0.20, dmMult: 1 + lvl * 0.20, dnaMult: 1 + lvl * 0.20 }) }
+    ];
+
+    const RARITY_STYLES = {
+      'Gewöhnlich': 'bg-slate-800 text-slate-200 border-slate-600',
+      'Selten': 'bg-sky-950/80 text-sky-300 border-sky-500/40',
+      'Episch': 'bg-purple-950/80 text-purple-300 border-purple-500/40',
+      'Legendär': 'bg-amber-950/80 text-amber-300 border-amber-500/40',
+      'Mythisch': 'bg-rose-950/80 text-rose-300 border-rose-500/40'
+    };
+
+    // 10 Runen
+    const RUNE_DEFS = [
+      { id: 'ignis', symbol: 'ᛟ', name: 'Ignis', bonusText: '+20% SD/s & +15% Klick / Rang', spsPerRank: 0.20, clickPerRank: 0.15 },
+      { id: 'glacies', symbol: 'ᛁ', name: 'Glacies', bonusText: '+25% Klick-Kraft & +10% SD/s / Rang', spsPerRank: 0.10, clickPerRank: 0.25 },
+      { id: 'nexus', symbol: 'ᚲ', name: 'Nexus', bonusText: '+18% SD/s & +0,25 KE/s / Rang', spsPerRank: 0.18, kePerRank: 0.25 },
+      { id: 'chronos', symbol: 'ᛏ', name: 'Chronos', bonusText: '+22% SD/s & +15% Rebirth-RF / Rang', spsPerRank: 0.22, rebirthPerRank: 0.15 },
+      { id: 'vortex', symbol: 'ᛉ', name: 'Vortex', bonusText: '+20% Anomalie/RS & +15% SD/s / Rang', spsPerRank: 0.15, shardPerRank: 0.20 },
+      { id: 'aegis', symbol: 'ᛒ', name: 'Aegis', bonusText: '+16% SD/s & +12% DM-Ausbeute / Rang', spsPerRank: 0.16, dmPerRank: 0.12 },
+      { id: 'nova', symbol: 'ᛋ', name: 'Nova', bonusText: '+28% SD/s & +15% Klick / Rang', spsPerRank: 0.28, clickPerRank: 0.15 },
+      { id: 'singularis', symbol: 'ᛝ', name: 'Singularis', bonusText: '+32% SD/s & +15% DM / Rang', spsPerRank: 0.32, dmPerRank: 0.15 },
+      { id: 'harmonia', symbol: 'ᛗ', name: 'Harmonia', bonusText: '+24% SD/s & +20% KE-Effizienz / Rang', spsPerRank: 0.24, keEffPerRank: 0.20 },
+      { id: 'omega', symbol: 'Ω', name: 'Omega', bonusText: '+40% SD/s, +25% Klick & +15% DNA / Rang', spsPerRank: 0.40, clickPerRank: 0.25, dnaPerRank: 0.15 }
+    ];
+
+    // Runen-Wörter (aktiv wenn alle Runen eines Worts in der Matrix gesockelt sind)
+    const RUNE_WORD_DEFS = [
+      { id: 'rw_ignis_glacies', name: 'Thermische Balance', runes: ['ignis', 'glacies'], desc: '+45% SD/s & +40% Klick-Kraft' },
+      { id: 'rw_chronos_nexus', name: 'Zeit-Nexus', runes: ['chronos', 'nexus'], desc: '+50% SD/s & +35% Rebirth-Funken' },
+      { id: 'rw_nova_singularis', name: 'Kollaps-Harmonie', runes: ['nova', 'singularis'], desc: '+75% SD/s & +30% Dunkle Materie' },
+      { id: 'rw_aegis_omega', name: 'Ewiger Bund', runes: ['aegis', 'omega'], desc: '+100% SD/s & +40% Evolutions-DNA' }
+    ];
+
+    // 10 Rebirth-Upgrades
+    const REBIRTH_UPGRADE_DEFS = [
+      { id: 'rb_start_sd', name: 'Wiedergeburts-Startkapital', maxLevel: 5, cost: 1, desc: 'Startet jeden Lauf nach Rebirth/Supernova mit +2.000 SD / Stufe.' },
+      { id: 'rb_sd_boost', name: 'Funken-Verstärker', maxLevel: 10, cost: 1, desc: '+20% Gesamt-SD/s pro Stufe.' },
+      { id: 'rb_click_boost', name: 'Kinetischer Funke', maxLevel: 10, cost: 1, desc: '+25% Klick-Kraft pro Stufe.' },
+      { id: 'rb_spark_gain', name: 'Echolot-Synthese', maxLevel: 5, cost: 2, desc: '+25% Rebirth-Funken bei jedem Rebirth / Stufe.' },
+      { id: 'rb_shard_gain', name: 'Runen-Affinität', maxLevel: 5, cost: 2, desc: '+25% Runensplitter-Gewinn / Stufe.' },
+      { id: 'rb_ke_start', name: 'Rest-Energie', maxLevel: 5, cost: 2, desc: 'Startet Läufe mit +3 KE und +15% KE-Wirkung / Stufe.' },
+      { id: 'rb_anomaly_boost', name: 'Anomalie-Magnet', maxLevel: 5, cost: 2, desc: '+30% Anomalie-Ertrag & häufigere Anomalien / Stufe.' },
+      { id: 'rb_cheap_gens', name: 'Effiziente Baupläne', maxLevel: 4, cost: 3, desc: '+15% Generator-Produktion & schnellere Overdrive-Ladung / Stufe.' },
+      { id: 'rb_dm_synergy', name: 'Dunkle Resonanz', maxLevel: 5, cost: 3, desc: '+15% Dunkle-Materie-Ertrag bei Supernova / Stufe.' },
+      { id: 'rb_auto_unlock', name: 'Funken-Automatik', maxLevel: 1, cost: 4, desc: 'Schaltet Auto-Generator-Kauf & Auto-Anzapfen frei.' }
+    ];
+
+    // 10 Dunkle-Materie-Upgrades (überleben Supernovas)
+    const DM_UPGRADE_DEFS = [
+      { id: 'dm_core_seed', name: 'Dunkler Startkern', icon: '🌱', cost: 1, maxLevel: 5, desc: 'Startet Läufe mit +3.500 SD / Stufe.' },
+      { id: 'dm_hyper_matter', name: 'Hyper-Materie-Matrix', icon: '🔮', cost: 2, maxLevel: 8, desc: '+35% Gesamt-SD/s & +25% Klickstärke / Stufe.' },
+      { id: 'dm_ke_conduit', name: 'Energie-Konduktor', icon: '🔋', cost: 3, maxLevel: 4, desc: 'Verdoppelt den Bonus von Kosmischer Energie (KE) / Stufe.' },
+      { id: 'dm_pulse_overclock', name: 'Puls-Übertaktung', icon: '🚀', cost: 3, maxLevel: 4, desc: '-20% Abklingzeit des Kosmischen Pulses / Stufe.' },
+      { id: 'dm_relic_mastery', name: 'Relikt-Meisterschaft', icon: '🏺', cost: 3, maxLevel: 5, desc: '+25% Relikt-Boni & -15% Ausgrabungskosten / Stufe.' },
+      { id: 'dm_rune_mastery', name: 'Runen-Meisterschaft', icon: 'ᚱ', cost: 3, maxLevel: 5, desc: '+25% Runen-Boni & +25% Runensplitter / Stufe.' },
+      { id: 'dm_plasma_boost', name: 'Plasma-Überladung', icon: '🌊', cost: 4, maxLevel: 4, desc: '+30% Plasma-Wirkung & +20% SD/s / Stufe.' },
+      { id: 'dm_rebirth_overdrive', name: 'Rebirth-Katalyse', icon: '🔄', cost: 4, maxLevel: 4, desc: '+40% Rebirth-Funken-Ausbeute / Stufe.' },
+      { id: 'dm_dna_resonance', name: 'DNA-Resonator', icon: '🧬', cost: 5, maxLevel: 4, desc: '+25% Evolutions-DNA bei Evolution / Stufe.' },
+      { id: 'dm_auto_suite', name: 'Dunkle Automatisierung', icon: '🤖', cost: 5, maxLevel: 1, desc: 'Schaltet Auto-KE-Bündelung & Auto-Rebirth frei.' }
+    ];
+
+    // 12 Evolutions-Traits (überleben Evolution)
+    const EVO_UPGRADE_DEFS = [
+      { id: 'evo_primordial_spark', name: 'Ur-Funke', cost: 1, maxLevel: 5, desc: '+50% Gesamt-SD/s & +35% Klick-Kraft / Stufe.' },
+      { id: 'evo_keeper_relics', name: 'Ewige Relikte', cost: 1, maxLevel: 5, desc: '+35% Relikt-Boni & +1 aktiver Relikt-Slot bei Lv. 3 / Stufe.' },
+      { id: 'evo_runic_ascension', name: 'Runischer Aufstieg', cost: 1, maxLevel: 5, desc: '+35% Runen-Boni & +30% Runensplitter / Stufe.' },
+      { id: 'evo_void_metabolism', name: 'Leere-Stoffwechsel', cost: 2, maxLevel: 5, desc: '+30% Dunkle Materie & +25% Rebirth-Funken / Stufe.' },
+      { id: 'evo_stellar_engine', name: 'Stellare Triebwerke', cost: 2, maxLevel: 5, desc: '+60% SD/s für Generatoren Stufe 6–12 / Stufe.' },
+      { id: 'evo_kinetic_surge', name: 'Kinetische Woge', cost: 2, maxLevel: 4, desc: '+50% Klick-Kraft & Overdrive dauert +3s länger / Stufe.' },
+      { id: 'evo_plasma_core', name: 'Plasmoid-Kern', cost: 2, maxLevel: 4, desc: '+45% KE- & Plasma-Effizienz / Stufe.' },
+      { id: 'evo_anomaly_lord', name: 'Herr der Anomalien', cost: 3, maxLevel: 3, desc: 'Verdoppelt Anomalie-Erträge & verkürzt Spawn-Zeit / Stufe.' },
+      { id: 'evo_dna_harvest', name: 'Genom-Vervielfältigung', cost: 3, maxLevel: 4, desc: '+25% mehr Evolutions-DNA bei künftigen Evolutionen / Stufe.' },
+      { id: 'evo_sector_pioneer', name: 'Sektor-Pionier', cost: 2, maxLevel: 3, desc: '+25% Sektor-Multiplikatoren für alle Sektoren / Stufe.' },
+      { id: 'evo_offline_eternity', name: 'Zeitlose Wacht', cost: 2, maxLevel: 3, desc: '+35% Offline-Effizienz & +4h max. Offline-Zeit / Stufe.' },
+      { id: 'evo_transcendence', name: 'Kosmische Transzendenz', cost: 4, maxLevel: 3, desc: '+100% Gesamt-SD/s und +50% auf alle Reset-Währungen / Stufe.' }
+    ];
+
+    // 10 Sektoren
+    const SECTOR_DEFS = [
+      { id: 'orion', name: 'Orion-Saum', icon: '🌠', unlockCost: 0, spsMult: 1.0, keMult: 1.0, dmMult: 1.0, shardMult: 1.0, desc: 'Ausgewogener Startsektor mit ruhiger kosmischer Hintergrundstrahlung.' },
+      { id: 'cygnus', name: 'Cygnus-X-Nebel', icon: '🌀', unlockCost: 15000, spsMult: 1.65, keMult: 1.25, dmMult: 1.05, shardMult: 1.1, desc: 'Dichte Gaswolken beschleunigen die SD-Produktion (+65% SD/s).' },
+      { id: 'magnetar_rift', name: 'Magnetar-Riss', icon: '⚡', unlockCost: 250000, spsMult: 2.2, keMult: 2.0, dmMult: 1.15, shardMult: 1.2, desc: 'Extreme Magnetfelder liefern doppelt so viel Kosmische Energie.' },
+      { id: 'rune_catacombs', name: 'Runen-Katakomben', icon: 'ᚱ', unlockCost: 1500000, spsMult: 2.8, keMult: 1.6, dmMult: 1.2, shardMult: 1.6, desc: 'Schwebende Runen-Steine erhöhen den Runensplitter-Ertrag (+60%).' },
+      { id: 'void_horizon', name: 'Leere-Horizont', icon: '🕳️', unlockCost: 5000000, spsMult: 3.6, keMult: 2.2, dmMult: 1.4, shardMult: 1.4, desc: 'Grenze zur Dunklen Materie: +260% SD/s und +40% DM.' },
+      { id: 'andromeda_halo', name: 'Andromeda-Halo', icon: '🪐', unlockCost: 45000000, spsMult: 5.0, keMult: 2.6, dmMult: 1.5, shardMult: 1.5, desc: 'Äußerer Halo der Nachbargalaxie mit gewaltiger Staubdichte.' },
+      { id: 'quasar_spire', name: 'Quasar-Turm', icon: '🔆', unlockCost: 400000000, spsMult: 7.5, keMult: 3.2, dmMult: 1.7, shardMult: 1.7, desc: 'Relativistische Jets speisen energiereiche Teilchenströme ein.' },
+      { id: 'relic_sanctuary', name: 'Relikt-Sanktuarium', icon: '🏺', unlockCost: 3500000000, spsMult: 11.0, keMult: 3.8, dmMult: 1.9, shardMult: 2.0, desc: 'Uralte Artefakt-Kammern verstärken Energie & Splitter.' },
+      { id: 'chronos_maelstrom', name: 'Chronos-Mahlstrom', icon: '⏳', unlockCost: 35000000000, spsMult: 16.5, keMult: 4.5, dmMult: 2.2, shardMult: 2.2, desc: 'Zeitwirbel beschleunigen sämtliche Laborprozesse.' },
+      { id: 'omega_singularity', name: 'Omega-Singularität', icon: '🌌', unlockCost: 350000000000, spsMult: 25.0, keMult: 6.0, dmMult: 2.6, shardMult: 2.6, desc: 'Der äußerste Rand des bekannten Kosmos.' }
+    ];
+
+    // Automatisierungs-Module
+    const AUTOMATION_DEFS = [
+      { id: 'auto_pulse', name: 'Auto-Kosmischer Puls', desc: 'Aktiviert den Kosmischen Puls automatisch, sobald er bereit ist.', unlocked: (s) => (s.research?.auto_protocol || 0) >= 1 },
+      { id: 'auto_anomaly', name: 'Auto-Anomalie-Sonde', desc: 'Zapft erscheinende Quanten-Risse automatisch an.', unlocked: (s) => (s.rebirthUpgrades?.rb_auto_unlock || 0) >= 1 || (s.research?.auto_protocol || 0) >= 1 },
+      { id: 'auto_gen', name: 'Auto-Generator-Bau (günstigster)', desc: 'Kauft automatisch den günstigsten Generator, wenn genug SD vorhanden sind.', unlocked: (s) => (s.rebirthUpgrades?.rb_auto_unlock || 0) >= 1 },
+      { id: 'auto_ke', name: 'Auto-KE-Bündelung', desc: 'Bündelt automatisch Kosmische Energie, wenn der Vorrat reicht.', unlocked: (s) => (s.dmUpgrades?.dm_auto_suite || 0) >= 1 },
+      { id: 'auto_rebirth', name: 'Auto-Rebirth (bei +5 RF)', desc: 'Führt automatisch einen Rebirth aus, sobald mindestens 5 Rebirth-Funken winken.', unlocked: (s) => (s.dmUpgrades?.dm_auto_suite || 0) >= 1 || (s.evoUpgrades?.evo_transcendence || 0) >= 1 }
+    ];
+
+    // 22 Meilensteine
+    const MILESTONE_DEFS = [
+      { id: 'ms_sd_1k', title: 'Erste Sternenstaub-Wolke', desc: 'Erreiche 1.000 Gesamt-SD', rewardText: '+10% Klick-Kraft', check: (s) => s.totalStardust >= 1000 },
+      { id: 'ms_sd_1m', title: 'Galaktischer Staubschleier', desc: 'Erreiche 1 Mio. Gesamt-SD', rewardText: '+15% SD/s', check: (s) => s.totalStardust >= 1000000 },
+      { id: 'ms_sd_1b', title: 'Milliarden-Resonanz', desc: 'Erreiche 1 Mrd. Gesamt-SD', rewardText: '+20% SD/s', check: (s) => s.totalStardust >= 1000000000 },
+      { id: 'ms_gens_15', title: 'Kleine Flotte', desc: 'Besitze 15 Generatoren', rewardText: '+10% SD/s', check: (s) => totalGeneratorCount(s) >= 15 },
+      { id: 'ms_gens_100', title: 'Megastruktur-Architekt', desc: 'Besitze 100 Generatoren', rewardText: '+30% SD/s', check: (s) => totalGeneratorCount(s) >= 100 },
+      { id: 'ms_gens_350', title: 'Schwarm-Imperium', desc: 'Besitze 350 Generatoren', rewardText: '+40% SD/s', check: (s) => totalGeneratorCount(s) >= 350 },
+      { id: 'ms_gen_tier9', title: 'Astrale Webkunst', desc: 'Baue einen Astral-Webstuhl oder höher', rewardText: '+20% Klick-Kraft', check: (s) => ((s.generators.astral_loom || 0) + (s.generators.void_monolith || 0) + (s.generators.chronos_engine || 0) + (s.generators.multiverse_harvester || 0)) >= 1 },
+      { id: 'ms_clicks_250', title: 'Unaufhaltsamer Impuls', desc: '250 manuelle Klicks', rewardText: '+15% Klick-Kraft', check: (s) => s.totalClicks >= 250 },
+      { id: 'ms_clicks_2500', title: 'Dauerfeuer-Synthese', desc: '2.500 manuelle Klicks', rewardText: '+25% Klick-Kraft', check: (s) => s.totalClicks >= 2500 },
+      { id: 'ms_anomaly_5', title: 'Riss-Jäger', desc: 'Zapfe 5 Quanten-Anomalien an', rewardText: '+15% Runensplitter', check: (s) => (s.anomaliesClaimed || 0) >= 5 },
+      { id: 'ms_ke_15', title: 'Energetischer Knoten', desc: 'Besitze 15 Kosmische Energie', rewardText: '+15% SD/s', check: (s) => s.energy >= 15 },
+      { id: 'ms_plasma_5', title: 'Plasmatische Zündung', desc: 'Besitze 5 Kosmisches Plasma', rewardText: '+20% SD/s', check: (s) => (s.plasma || 0) >= 5 },
+      { id: 'ms_relic_1', title: 'Archäologe des Kosmos', desc: 'Grabe dein erstes Relikt aus', rewardText: '+15% SD/s', check: (s) => unlockedRelicCount(s) >= 1 },
+      { id: 'ms_relic_6', title: 'Sammler der Artefakte', desc: 'Schalte 6 verschiedene Relikte frei', rewardText: '+25% SD/s & +15% Klick', check: (s) => unlockedRelicCount(s) >= 6 },
+      { id: 'ms_rune_1', title: 'Erste Inschrift', desc: 'Schmiede deine erste Rune', rewardText: '+15% SD/s', check: (s) => unlockedRuneCount(s) >= 1 },
+      { id: 'ms_rune_5', title: 'Runenmeister', desc: 'Schmiede 5 verschiedene Runen', rewardText: '+25% Runen-Wirkung', check: (s) => unlockedRuneCount(s) >= 5 },
+      { id: 'ms_rb_1', title: 'Erste Wiedergeburt', desc: 'Führe 1 Rebirth durch', rewardText: '+15% SD/s', check: (s) => (s.rebirths || 0) >= 1 },
+      { id: 'ms_rb_10', title: 'Kreislauf der Funken', desc: 'Führe 10 Rebirths durch', rewardText: '+25% Rebirth-Funken', check: (s) => (s.rebirths || 0) >= 10 },
+      { id: 'ms_sn_1', title: 'Geburt aus Feuer', desc: 'Führe 1 Supernova durch', rewardText: '+25% SD/s & Klick', check: (s) => s.supernovas >= 1 },
+      { id: 'ms_sn_5', title: 'Sternen-Schmied', desc: 'Führe 5 Supernovas durch', rewardText: '+30% DM-Ausbeute', check: (s) => s.supernovas >= 5 },
+      { id: 'ms_evo_1', title: 'Evolutions-Sprung', desc: 'Führe 1 Kosmische Evolution durch', rewardText: '+35% SD/s & +25% DNA', check: (s) => (s.evolutions || 0) >= 1 },
+      { id: 'ms_sector_5', title: 'Galaktischer Kartograf', desc: 'Erschließe 5 Sternensektoren', rewardText: '+25% SD/s & +20% KE', check: (s) => (s.unlockedSectors || []).length >= 5 }
+    ];
+
+    function unlockedRelicCount(s) {
+      return Object.values(s.relics || {}).filter((r) => (r?.level || 0) > 0).length;
+    }
+
+    function unlockedRuneCount(s) {
+      return Object.values(s.runes || {}).filter((r) => (r?.rank || 0) > 0).length;
+    }
+
+    function createInitialState() {
+      const gens = {};
+      for (const g of GENERATOR_DEFS) gens[g.id] = 0;
+
+      const clicks = {};
+      for (const c of CLICK_UPGRADE_DEFS) clicks[c.id] = 0;
+
+      const syms = {};
+      for (const sy of SYNERGY_DEFS) syms[sy.id] = false;
+
+      const res = {};
+      for (const r of RESEARCH_DEFS) res[r.id] = 0;
+
+      const relics = {};
+      for (const rel of RELIC_DEFS) relics[rel.id] = { level: 0 };
+
+      const runes = {};
+      for (const rn of RUNE_DEFS) runes[rn.id] = { rank: 0 };
+
+      const rbUp = {};
+      for (const ru of REBIRTH_UPGRADE_DEFS) rbUp[ru.id] = 0;
+
+      const dmUp = {};
+      for (const d of DM_UPGRADE_DEFS) dmUp[d.id] = 0;
+
+      const evoUp = {};
+      for (const ev of EVO_UPGRADE_DEFS) evoUp[ev.id] = 0;
+
+      return {
+        stardust: 0,
+        runStardust: 0,
+        totalStardust: 0,
+        peakSps: 0,
+        totalClicks: 0,
+        anomaliesClaimed: 0,
+        playtimeSec: 0,
+        lastSavedAt: Date.now(),
+
+        energy: 0,
+        energySynthesizedCount: 0,
+        plasma: 0,
+
+        runeShards: 0,
+        relicExcavations: 0,
+        equippedRelics: [], // Array aus Relikt-IDs
+
+        runeSockets: [null, null, null, null], // 4 Sockel für Runen-IDs
+
+        rebirthSparks: 0,
+        rebirths: 0,
+
+        darkMatter: 0,
+        supernovas: 0,
+
+        evolutionDna: 0,
+        evolutions: 0,
+
+        activeSector: 'orion',
+        unlockedSectors: ['orion'],
+
+        // Anomalie-Zustand
+        anomalyActive: false,
+        anomalyRemaining: 0,
+        anomalySpawnTimer: 18,
+
+        // Aktive Mechaniken
+        resonance: 0,
+        overdriveRemaining: 0,
+        pulseCooldownRemaining: 0,
+        pulseActiveRemaining: 0,
+
+        // Automatisierungsschalter
+        automationEnabled: {
+          auto_pulse: false,
+          auto_anomaly: false,
+          auto_gen: false,
+          auto_ke: false,
+          auto_rebirth: false
+        },
+
+        // Chronik
+        chronicle: [
+          { time: 'Start', text: 'Labor in Betrieb genommen. Erste Sternenstaub-Ernte bereit.' }
+        ],
+
+        // UI & Einstellungen
+        activeTab: 'lab',
+        activeResearchBranch: 'all',
+        buyMultiplier: '1',
+        notation: 'words',
+        effectsEnabled: true,
+        soundEnabled: true,
+
+        generators: gens,
+        clickUpgrades: clicks,
+        synergies: syms,
+        research: res,
+        relics,
+        runes,
+        rebirthUpgrades: rbUp,
+        dmUpgrades: dmUp,
+        evoUpgrades: evoUp
+      };
+    }
+
+    let state = createInitialState();
+    let unlockedMilestoneIds = new Set();
+
+    function addChronicleEntry(text) {
+      const elapsed = formatDuration(state.playtimeSec);
+      state.chronicle = [{ time: elapsed, text }, ...(state.chronicle || [])].slice(0, 35);
+    }
+
+    // Web-Audio-Synthesizer
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+      }
+
+      ensureContext() {
+        if (!state.soundEnabled) return null;
+        if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      }
+
+      playClick(pitchBoost = 0) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const baseFreq = 500 + Math.min(pitchBoost * 16, 360);
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, now + 0.065);
+
+          gain.gain.setValueAtTime(0.055, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.075);
+        } catch (_) {}
+      }
+
+      playBuy() {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const notes = [440, 554.37, 659.25];
+          notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.045);
+
+            gain.gain.setValueAtTime(0.055, now + idx * 0.045);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.14);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.045);
+            osc.stop(now + idx * 0.045 + 0.15);
+          });
+        } catch (_) {}
+      }
+
+      playReset(tier = 2) {
+        const ctx = this.ensureContext();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = tier === 3 ? 'sine' : 'sawtooth';
+          const startFreq = tier === 3 ? 220 : 140;
+          const endFreq = tier === 3 ? 960 : 780;
+          osc.frequency.setValueAtTime(startFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.5);
+
+          gain.gain.setValueAtTime(0.075, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.6);
+        } catch (_) {}
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    function formatNumber(val, decimals = 0) {
+      if (!Number.isFinite(val) || val < 0) return '0';
+      if (val < 1000) {
+        return val.toLocaleString('de-DE', {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals
+        });
+      }
+
+      if (state.notation === 'scientific') {
+        const exp = Math.floor(Math.log10(val));
+        const mantissa = val / Math.pow(10, exp);
+        return `${mantissa.toFixed(2).replace('.', ',')}e${exp}`;
+      }
+
+      const suffixes = [
+        '', ' Tsd.', ' Mio.', ' Mrd.', ' Bio.', ' Trill.',
+        ' Quadrill.', ' Quintill.', ' Sextill.', ' Septill.', ' Oktill.', ' Nonill.', ' Dezill.'
+      ];
+      const tier = Math.floor(Math.log10(val) / 3);
+      if (tier >= suffixes.length) {
+        const exp = Math.floor(Math.log10(val));
+        const mantissa = val / Math.pow(10, exp);
+        return `${mantissa.toFixed(2).replace('.', ',')}e${exp}`;
+      }
+
+      const scaled = val / Math.pow(10, tier * 3);
+      return (
+        scaled.toLocaleString('de-DE', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        }) + suffixes[tier]
+      );
+    }
+
+    function formatDuration(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const rem = s % 60;
+      if (h > 0) return `${h}h ${m}m`;
+      if (m > 0) return `${m}m ${rem}s`;
+      return `${rem}s`;
+    }
+
+    function getBulkPurchaseInfo(baseCost, scale, owned, currentCurrency, mode = '1') {
+      const r = scale;
+      if (mode === 'max') {
+        if (currentCurrency < baseCost) {
+          return { count: 0, totalCost: Math.floor(baseCost), isMaxZero: true };
+        }
+        const firstCost = baseCost * Math.pow(r, owned);
+        const maxK = Math.floor(Math.log((currentCurrency * (r - 1)) / firstCost + 1) / Math.log(r));
+        const count = Math.max(1, maxK);
+        const totalCost = Math.floor(firstCost * ((Math.pow(r, count) - 1) / (r - 1)));
+        return { count, totalCost, isMaxZero: false };
+      }
+
+      const targetCount = Math.max(1, parseInt(mode, 10) || 1);
+      const firstCost = baseCost * Math.pow(r, owned);
+      const totalCost = Math.floor(firstCost * ((Math.pow(r, targetCount) - 1) / (r - 1)));
+      return { count: targetCount, totalCost, isMaxZero: false };
+    }
+
+    function totalGeneratorCount(s = state) {
+      return Object.values(s.generators).reduce((acc, n) => acc + (n || 0), 0);
+    }
+
+    function getActiveSector(s = state) {
+      return SECTOR_DEFS.find((sec) => sec.id === s.activeSector) || SECTOR_DEFS[0];
+    }
+
+    function getMaxRelicSlots(s = state) {
+      const resSlot = s.research?.extra_relic_slot || 0;
+      const evoSlot = (s.evoUpgrades?.evo_keeper_relics || 0) >= 3 ? 1 : 0;
+      return Math.min(5, 3 + resSlot + evoSlot);
+    }
+
+    function getUnitMilestoneMultiplier(count) {
+      let mult = 1;
+      for (const m of UNIT_MILESTONES) {
+        if (count >= m) mult *= 1.2;
+      }
+      return mult;
+    }
+
+    function getActiveRuneWords(s = state) {
+      const socketed = new Set((s.runeSockets || []).filter(Boolean));
+      return RUNE_WORD_DEFS.filter((rw) => rw.runes.every((rId) => socketed.has(rId)));
+    }
+
+    // Zentrale Aggregationsfunktion für Relikte, Runen, Runen-Wörter & Meilensteine
+    function computeMetaBonuses(s = state) {
+      const relicAttune = 1 + (s.research?.relic_attunement || 0) * 0.20;
+      const dmRelicMastery = 1 + (s.dmUpgrades?.dm_relic_mastery || 0) * 0.25;
+      const evoKeeper = 1 + (s.evoUpgrades?.evo_keeper_relics || 0) * 0.35;
+      const relicGlobalMult = relicAttune * dmRelicMastery * evoKeeper;
+
+      const equippedSet = new Set(s.equippedRelics || []);
+
+      let spsMult = 1;
+      let clickMult = 1;
+      let kePerSec = 0;
+      let keEffMult = 1;
+      let rebirthMult = 1;
+      let dmMult = 1;
+      let dnaMult = 1;
+      let shardMult = 1;
+      let offlineBonus = 0;
+      let overdriveBonus = 0;
+
+      for (const rel of RELIC_DEFS) {
+        const lvl = s.relics?.[rel.id]?.level || 0;
+        if (lvl <= 0) continue;
+        // Basiswirkung auf halber Stärke für alle freigeschalteten Relikte, volle Stärke + Slot-Bonus bei ausgerüstet
+        const isEquipped = equippedSet.has(rel.id);
+        const effLvl = lvl * (isEquipped ? 2.0 : 0.65) * relicGlobalMult;
+        const eff = rel.effect(effLvl);
+        if (eff.spsMult) spsMult *= eff.spsMult;
+        if (eff.clickMult) clickMult *= eff.clickMult;
+        if (eff.kePerSec) kePerSec += eff.kePerSec;
+        if (eff.keEffMult) keEffMult *= eff.keEffMult;
+        if (eff.rebirthMult) rebirthMult *= eff.rebirthMult;
+        if (eff.dmMult) dmMult *= eff.dmMult;
+        if (eff.dnaMult) dnaMult *= eff.dnaMult;
+        if (eff.shardMult) shardMult *= eff.shardMult;
+        if (eff.offlineBonus) offlineBonus += eff.offlineBonus;
+        if (eff.overdriveBonus) overdriveBonus += eff.overdriveBonus;
+      }
+
+      // Runen-Boni (gesockelte Runen erhalten 1,5x Wirkung)
+      const runeCarving = 1 + (s.research?.rune_carving || 0) * 0.25;
+      const dmRuneMastery = 1 + (s.dmUpgrades?.dm_rune_mastery || 0) * 0.25;
+      const evoRuneAsc = 1 + (s.evoUpgrades?.evo_runic_ascension || 0) * 0.35;
+      const runeGlobalMult = runeCarving * dmRuneMastery * evoRuneAsc;
+      const socketedSet = new Set(s.runeSockets || []);
+
+      for (const rn of RUNE_DEFS) {
+        const rank = s.runes?.[rn.id]?.rank || 0;
+        if (rank <= 0) continue;
+        const effRank = rank * (socketedSet.has(rn.id) ? 1.5 : 0.6) * runeGlobalMult;
+        if (rn.spsPerRank) spsMult *= 1 + effRank * rn.spsPerRank;
+        if (rn.clickPerRank) clickMult *= 1 + effRank * rn.clickPerRank;
+        if (rn.kePerRank) kePerSec += effRank * rn.kePerRank;
+        if (rn.keEffPerRank) keEffMult *= 1 + effRank * rn.keEffPerRank;
+        if (rn.rebirthPerRank) rebirthMult *= 1 + effRank * rn.rebirthPerRank;
+        if (rn.dmPerRank) dmMult *= 1 + effRank * rn.dmPerRank;
+        if (rn.shardPerRank) shardMult *= 1 + effRank * rn.shardPerRank;
+        if (rn.dnaPerRank) dnaMult *= 1 + effRank * rn.dnaPerRank;
+      }
+
+      // Runen-Wörter
+      const activeWords = getActiveRuneWords(s);
+      for (const rw of activeWords) {
+        if (rw.id === 'rw_ignis_glacies') {
+          spsMult *= 1.45;
+          clickMult *= 1.40;
+        } else if (rw.id === 'rw_chronos_nexus') {
+          spsMult *= 1.50;
+          rebirthMult *= 1.35;
+        } else if (rw.id === 'rw_nova_singularis') {
+          spsMult *= 1.75;
+          dmMult *= 1.30;
+        } else if (rw.id === 'rw_aegis_omega') {
+          spsMult *= 2.00;
+          dnaMult *= 1.40;
+        }
+      }
+
+      // Rebirth-, DM- & Evo-Upgrades
+      spsMult *= 1 + (s.rebirthUpgrades?.rb_sd_boost || 0) * 0.20;
+      clickMult *= 1 + (s.rebirthUpgrades?.rb_click_boost || 0) * 0.25;
+      rebirthMult *= 1 + (s.rebirthUpgrades?.rb_spark_gain || 0) * 0.25;
+      shardMult *= 1 + (s.rebirthUpgrades?.rb_shard_gain || 0) * 0.25;
+      dmMult *= 1 + (s.rebirthUpgrades?.rb_dm_synergy || 0) * 0.15;
+
+      spsMult *= 1 + (s.dmUpgrades?.dm_hyper_matter || 0) * 0.35;
+      clickMult *= 1 + (s.dmUpgrades?.dm_hyper_matter || 0) * 0.25;
+      dmMult *= 1 + (s.dmUpgrades?.dm_rebirth_overdrive || 0) * 0.40;
+      dnaMult *= 1 + (s.dmUpgrades?.dm_dna_resonance || 0) * 0.25;
+
+      spsMult *= 1 + (s.evoUpgrades?.evo_primordial_spark || 0) * 0.50;
+      clickMult *= 1 + (s.evoUpgrades?.evo_primordial_spark || 0) * 0.35 + (s.evoUpgrades?.evo_kinetic_surge || 0) * 0.50;
+      dmMult *= 1 + (s.evoUpgrades?.evo_void_metabolism || 0) * 0.30;
+      rebirthMult *= 1 + (s.evoUpgrades?.evo_void_metabolism || 0) * 0.25;
+      dnaMult *= 1 + (s.evoUpgrades?.evo_dna_harvest || 0) * 0.25;
+      offlineBonus += (s.evoUpgrades?.evo_offline_eternity || 0) * 0.35;
+
+      const transcendLvl = s.evoUpgrades?.evo_transcendence || 0;
+      if (transcendLvl > 0) {
+        spsMult *= 1 + transcendLvl * 1.0;
+        rebirthMult *= 1 + transcendLvl * 0.50;
+        dmMult *= 1 + transcendLvl * 0.50;
+        dnaMult *= 1 + transcendLvl * 0.50;
+      }
+
+      // Meilensteine
+      let msCount = 0;
+      for (const m of MILESTONE_DEFS) {
+        if (m.check(s)) {
+          msCount += 1;
+          if (m.id === 'ms_sd_1k' || m.id === 'ms_clicks_250' || m.id === 'ms_clicks_2500' || m.id === 'ms_gen_tier9') clickMult *= 1.15;
+          if (m.id === 'ms_sd_1m' || m.id === 'ms_gens_15' || m.id === 'ms_ke_15' || m.id === 'ms_relic_1' || m.id === 'ms_rune_1' || m.id === 'ms_rb_1') spsMult *= 1.15;
+          if (m.id === 'ms_sd_1b' || m.id === 'ms_gens_100' || m.id === 'ms_plasma_5' || m.id === 'ms_relic_6' || m.id === 'ms_evo_1' || m.id === 'ms_sector_5') spsMult *= 1.25;
+          if (m.id === 'ms_gens_350') spsMult *= 1.40;
+          if (m.id === 'ms_anomaly_5') shardMult *= 1.15;
+          if (m.id === 'ms_rune_5') keEffMult *= 1.25;
+          if (m.id === 'ms_rb_10') rebirthMult *= 1.25;
+          if (m.id === 'ms_sn_1') { spsMult *= 1.25; clickMult *= 1.25; }
+          if (m.id === 'ms_sn_5') dmMult *= 1.30;
+        }
+      }
+
+      return {
+        spsMult,
+        clickMult,
+        kePerSec,
+        keEffMult,
+        rebirthMult,
+        dmMult,
+        dnaMult,
+        shardMult,
+        offlineBonus,
+        overdriveBonus,
+        msCount
+      };
+    }
+
+    function getGeneratorIndividualSps(def, s = state) {
+      const meta = computeMetaBonuses(s);
+      const sector = getActiveSector(s);
+      const secPioneer = 1 + (s.evoUpgrades?.evo_sector_pioneer || 0) * 0.25;
+      const secSpsMult = sector.spsMult * secPioneer;
+
+      const count = s.generators[def.id] || 0;
+      let mult = getUnitMilestoneMultiplier(Math.max(1, count));
+      mult *= secSpsMult;
+      mult *= meta.spsMult;
+
+      // Basis-Währungen (RF, DM, DNA)
+      mult *= 1 + (s.rebirthSparks || 0) * 0.05;
+      mult *= 1 + (s.darkMatter || 0) * 0.14;
+      mult *= 1 + (s.evolutionDna || 0) * 0.35;
+
+      // KE & Plasma
+      const keConduitLvl = s.dmUpgrades?.dm_ke_conduit || 0;
+      const keFactor = 0.04 * Math.pow(2, keConduitLvl) * meta.keEffMult * (s.energy || 0);
+      mult *= 1 + keFactor;
+
+      const plasmaLvl = s.research?.plasma_containment || 0;
+      const evoPlasma = 1 + (s.evoUpgrades?.evo_plasma_core || 0) * 0.45;
+      mult *= 1 + (s.plasma || 0) * (0.12 + plasmaLvl * 0.10) * evoPlasma;
+
+      // Forschung
+      const tachyonLvl = s.research?.tachyon_coils || 0;
+      const astralLvl = s.research?.astral_harmonics || 0;
+      const assemblyLvl = s.research?.bulk_assembly || 0;
+      const omegaLvl = s.research?.omega_scale || 0;
+      const spacetimeLvl = s.research?.spacetime_fold || 0;
+      mult *= (1 + tachyonLvl * 0.25) * (1 + astralLvl * 0.45) * (1 + assemblyLvl * 0.30) * (1 + omegaLvl * 0.60) * (1 + spacetimeLvl * 0.40);
+
+      // Synergien
+      if (s.synergies?.syn_nebula_mag) mult *= 1 + (s.generators.nebula_distiller || 0) * 0.02;
+      if (s.synergies?.syn_monolith_loom) mult *= 1 + (s.generators.void_monolith || 0) * 0.035;
+      if (def.id === 'grav_probe' && s.synergies?.syn_probe_harvester) mult *= 1 + (s.generators.dust_harvester || 0) * 0.01;
+
+      const idx = GENERATOR_DEFS.findIndex((g) => g.id === def.id);
+      if (idx >= 5 && (s.evoUpgrades?.evo_stellar_engine || 0) > 0) {
+        mult *= 1 + s.evoUpgrades.evo_stellar_engine * 0.60;
+      }
+
+      const resLvl = s.research?.resonance_tuning || 0;
+      if (s.overdriveRemaining > 0) {
+        mult *= 2.5 + resLvl * 0.2 + meta.overdriveBonus;
+      }
+      if (s.pulseActiveRemaining > 0) {
+        mult *= 1.75;
+      }
+
+      return def.baseSps * mult;
+    }
+
+    function computeSPS(s = state) {
+      let total = 0;
+      for (const def of GENERATOR_DEFS) {
+        const count = s.generators[def.id] || 0;
+        total += count * getGeneratorIndividualSps(def, s);
+      }
+      return total;
+    }
+
+    function computeKePerSec(s = state) {
+      const meta = computeMetaBonuses(s);
+      const dynamoLvl = s.research?.ke_dynamo || 0;
+      const zeroPointLvl = s.research?.zero_point_tap || 0;
+      const rbKeStart = s.rebirthUpgrades?.rb_ke_start || 0;
+
+      const baseKe = dynamoLvl * 0.5 + meta.kePerSec + rbKeStart * 0.15;
+      if (baseKe <= 0) return 0;
+
+      const sector = getActiveSector(s);
+      const secPioneer = 1 + (s.evoUpgrades?.evo_sector_pioneer || 0) * 0.25;
+      let mult = sector.keMult * secPioneer * meta.keEffMult * (1 + dynamoLvl * 0.12) * Math.pow(2, zeroPointLvl);
+      if (s.synergies?.syn_dyson_pulsar) mult *= 2;
+      return baseKe * mult;
+    }
+
+    function computeClickPower(s = state) {
+      let baseClick = 1;
+      for (const def of CLICK_UPGRADE_DEFS) {
+        const lvl = s.clickUpgrades[def.id] || 0;
+        baseClick += lvl * def.clickBonus;
+      }
+
+      const meta = computeMetaBonuses(s);
+      const keConduitLvl = s.dmUpgrades?.dm_ke_conduit || 0;
+      const tachyonLvl = s.research?.tachyon_coils || 0;
+      const assemblyLvl = s.research?.bulk_assembly || 0;
+      const resLvl = s.research?.resonance_tuning || 0;
+
+      let mult = meta.clickMult;
+      mult *= 1 + (s.rebirthSparks || 0) * 0.05;
+      mult *= 1 + (s.darkMatter || 0) * 0.14;
+      mult *= 1 + (s.evolutionDna || 0) * 0.35;
+      mult *= 1 + 0.06 * Math.pow(2, keConduitLvl) * meta.keEffMult * (s.energy || 0);
+      mult *= 1 + (s.plasma || 0) * 0.10;
+      mult *= (1 + tachyonLvl * 0.15) * (1 + assemblyLvl * 0.15);
+
+      if (s.synergies?.syn_dyson_pulsar) mult *= 1.35;
+      if (s.overdriveRemaining > 0) mult *= 2.5 + resLvl * 0.2 + meta.overdriveBonus;
+      if (s.pulseActiveRemaining > 0) mult *= 1.5;
+
+      return baseClick * mult;
+    }
+
+    function computePendingRebirthSparks(s = state) {
+      if (s.runStardust < REBIRTH_THRESHOLD) return 0;
+      const meta = computeMetaBonuses(s);
+      const raw = Math.max(1, Math.floor(Math.pow(s.runStardust / REBIRTH_THRESHOLD, 0.52)));
+      return Math.max(1, Math.floor(raw * meta.rebirthMult));
+    }
+
+    function computePendingDM(s = state) {
+      if (s.runStardust < SUPERNOVA_THRESHOLD) return 0;
+      const meta = computeMetaBonuses(s);
+      const sector = getActiveSector(s);
+      const secPioneer = 1 + (s.evoUpgrades?.evo_sector_pioneer || 0) * 0.25;
+      const raw = Math.max(1, Math.floor(Math.pow(s.runStardust / SUPERNOVA_THRESHOLD, 0.55)));
+      return Math.max(1, Math.floor(raw * sector.dmMult * secPioneer * meta.dmMult));
+    }
+
+    function computePendingDNA(s = state) {
+      if ((s.darkMatter || 0) < EVOLUTION_DM_THRESHOLD) return 0;
+      const meta = computeMetaBonuses(s);
+      const evoCat = 1 + (s.research?.evo_catalyst || 0) * 0.20;
+      const raw = Math.max(1, Math.floor(Math.pow(s.darkMatter / EVOLUTION_DM_THRESHOLD, 0.6)));
+      return Math.max(1, Math.floor(raw * evoCat * meta.dnaMult));
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const colorMap = {
+        info: 'border-indigo-400/40 bg-slate-900/95 text-indigo-200',
+        success: 'border-emerald-400/40 bg-slate-900/95 text-emerald-200',
+        supernova: 'border-pink-400/50 bg-slate-900/95 text-pink-200',
+        warn: 'border-amber-400/40 bg-slate-900/95 text-amber-200'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl transition-all duration-300 ${colorMap[type] || colorMap.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2700);
+    }
+
+    function spawnClickEffects(clientX, clientY, amount) {
+      if (!state.effectsEnabled) return;
+      const x = clientX || window.innerWidth / 2;
+      const y = clientY || window.innerHeight / 2;
+
+      const label = document.createElement('div');
+      label.className = 'floating-number text-lg sm:text-xl text-cyan-200';
+      label.style.left = `${x + (Math.random() * 24 - 12)}px`;
+      label.style.top = `${y - 12}px`;
+      label.textContent = `+${formatNumber(amount, amount < 10 && amount % 1 !== 0 ? 1 : 0)}`;
+      document.body.appendChild(label);
+      setTimeout(() => label.remove(), 980);
+
+      const colors = ['#22d3ee', '#818cf8', '#f472b6', '#fde047'];
+      for (let i = 0; i < 7; i++) {
+        const p = document.createElement('div');
+        p.className = 'burst-particle';
+        const angle = (Math.PI * 2 * i) / 7 + (Math.random() * 0.4 - 0.2);
+        const dist = 34 + Math.random() * 34;
+        const size = 5 + Math.random() * 5;
+        p.style.width = `${size}px`;
+        p.style.height = `${size}px`;
+        p.style.left = `${x}px`;
+        p.style.top = `${y}px`;
+        p.style.backgroundColor = colors[i % colors.length];
+        p.style.boxShadow = `0 0 8px ${colors[i % colors.length]}`;
+        p.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+        p.style.setProperty('--dy', `${Math.sin(angle) * dist}px`);
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 680);
+      }
+    }
+
+    function saveGame(silent = true) {
+      try {
+        state.lastSavedAt = Date.now();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        if (!silent) {
+          showToast('Spielstand gesichert.', 'success');
+        }
+      } catch (_) {
+        if (!silent) showToast('Speichern im Browser nicht möglich.', 'warn');
+      }
+    }
+
+    function applyLoadedData(parsed) {
+      const fresh = createInitialState();
+      if (!parsed || typeof parsed !== 'object') return;
+      state = {
+        ...fresh,
+        ...parsed,
+        unlockedSectors: Array.isArray(parsed.unlockedSectors) && parsed.unlockedSectors.length
+          ? parsed.unlockedSectors
+          : ['orion'],
+        equippedRelics: Array.isArray(parsed.equippedRelics) ? parsed.equippedRelics : [],
+        runeSockets: Array.isArray(parsed.runeSockets) && parsed.runeSockets.length === 4
+          ? parsed.runeSockets
+          : [null, null, null, null],
+        automationEnabled: { ...fresh.automationEnabled, ...(parsed.automationEnabled || {}) },
+        chronicle: Array.isArray(parsed.chronicle) && parsed.chronicle.length ? parsed.chronicle : fresh.chronicle,
+        generators: { ...fresh.generators, ...(parsed.generators || {}) },
+        clickUpgrades: { ...fresh.clickUpgrades, ...(parsed.clickUpgrades || {}) },
+        synergies: { ...fresh.synergies, ...(parsed.synergies || {}) },
+        research: { ...fresh.research, ...(parsed.research || {}) },
+        relics: { ...fresh.relics, ...(parsed.relics || {}) },
+        runes: { ...fresh.runes, ...(parsed.runes || {}) },
+        rebirthUpgrades: { ...fresh.rebirthUpgrades, ...(parsed.rebirthUpgrades || {}) },
+        dmUpgrades: { ...fresh.dmUpgrades, ...(parsed.dmUpgrades || {}) },
+        evoUpgrades: { ...fresh.evoUpgrades, ...(parsed.evoUpgrades || {}) }
+      };
+    }
+
+    function loadGameWithOfflineProgress() {
+      try {
+        let raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          raw = localStorage.getItem(LEGACY_V2_KEY);
+        }
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        applyLoadedData(parsed);
+
+        const meta = computeMetaBonuses(state);
+        const maxOffline = MAX_OFFLINE_SECONDS + (state.evoUpgrades?.evo_offline_eternity || 0) * 4 * 3600;
+        const now = Date.now();
+        const savedAt = Number(state.lastSavedAt) || now;
+        const elapsedSec = Math.max(0, Math.min((now - savedAt) / 1000, maxOffline));
+
+        if (elapsedSec >= 10) {
+          const sps = computeSPS(state);
+          const keps = computeKePerSec(state);
+          const effFactor = Math.min(1.0, 0.65 + meta.offlineBonus);
+          const offlineSd = sps * elapsedSec * effFactor;
+          const offlineKe = keps * elapsedSec * effFactor;
+
+          if (offlineSd > 0 || offlineKe > 0) {
+            state.stardust += offlineSd;
+            state.runStardust += offlineSd;
+            state.totalStardust += offlineSd;
+            state.energy += offlineKe;
+
+            const banner = document.getElementById('offline-banner');
+            const summary = document.getElementById('offline-summary-text');
+            summary.textContent = `Nach ${formatDuration(elapsedSec)} Abwesenheit hat dein Labor +${formatNumber(offlineSd, 1)} SD${
+              offlineKe > 0 ? ` und +${formatNumber(offlineKe, 1)} KE` : ''
+            } erwirtschaftet.`;
+            banner.classList.remove('hidden');
+          }
+        }
+      } catch (err) {
+        console.warn('Fehler beim Laden:', err);
+      }
+    }
+
+    // Aktionen
+    function handleManualCollect(evt) {
+      const gain = computeClickPower(state);
+      state.stardust += gain;
+      state.runStardust += gain;
+      state.totalStardust += gain;
+      state.totalClicks += 1;
+
+      const resLvl = state.research?.resonance_tuning || 0;
+      const chargeGain = 7.5 + resLvl * 2.5;
+      if (state.overdriveRemaining <= 0) {
+        state.resonance = Math.min(100, state.resonance + chargeGain);
+        if (state.resonance >= 100) {
+          state.resonance = 0;
+          const extraTime = (state.evoUpgrades?.evo_kinetic_surge || 0) * 3;
+          state.overdriveRemaining = 10 + extraTime;
+          showToast(`Resonanz-Overdrive aktiviert (${10 + extraTime}s)!`, 'supernova');
+        }
+      }
+
+      sound.playClick(state.totalClicks % 20);
+      spawnClickEffects(evt?.clientX, evt?.clientY, gain);
+      checkNewMilestones();
+      renderDynamicNumbers();
+    }
+
+    function claimAnomaly(isAuto = false) {
+      if (!state.anomalyActive) return;
+      state.anomalyActive = false;
+      state.anomalyRemaining = 0;
+      state.anomaliesClaimed = (state.anomaliesClaimed || 0) + 1;
+
+      const meta = computeMetaBonuses(state);
+      const scannerLvl = state.research?.anomaly_scanner || 0;
+      const rbAnomLvl = state.rebirthUpgrades?.rb_anomaly_boost || 0;
+      const evoLordLvl = state.evoUpgrades?.evo_anomaly_lord || 0;
+      const sector = getActiveSector(state);
+
+      const mult =
+        (1 + scannerLvl * 0.35 + rbAnomLvl * 0.30 + evoLordLvl * 1.0) *
+        meta.shardMult *
+        sector.shardMult;
+
+      const bonusSd = Math.max(150, computeSPS(state) * 25 * mult);
+      const bonusKe = Math.max(1, Math.floor(2 * mult));
+      const bonusShards = Math.max(1, Math.floor(2 * mult));
+
+      state.stardust += bonusSd;
+      state.runStardust += bonusSd;
+      state.totalStardust += bonusSd;
+      state.energy += bonusKe;
+      state.runeShards += bonusShards;
+
+      if (!isAuto) {
+        sound.playBuy();
+        addChronicleEntry(`Quanten-Anomalie angezapft: +${formatNumber(bonusSd)} SD, +${bonusKe} KE, +${bonusShards} RS.`);
+        showToast(`Anomalie angezapft: +${formatNumber(bonusSd)} SD & +${bonusShards} RS!`, 'success');
+      }
+      checkNewMilestones();
+      renderAll();
+    }
+
+    function activateCosmicPulse(isAuto = false) {
+      if (state.pulseCooldownRemaining > 0) return;
+      const pulseLvl = state.dmUpgrades?.dm_pulse_overclock || 0;
+      const cooldown = Math.max(12, 45 * Math.pow(0.8, pulseLvl));
+      const burstSd = Math.max(25, computeSPS(state) * 15);
+
+      state.stardust += burstSd;
+      state.runStardust += burstSd;
+      state.totalStardust += burstSd;
+      state.pulseActiveRemaining = 8;
+      state.pulseCooldownRemaining = cooldown;
+
+      if (!isAuto) {
+        sound.playBuy();
+        showToast(`Kosmischer Puls: +${formatNumber(burstSd, 1)} SD sofort & Boost aktiv!`, 'success');
+      }
+      renderDynamicNumbers();
+    }
+
+    function buyGenerator(id) {
+      const def = GENERATOR_DEFS.find((g) => g.id === id);
+      if (!def) return;
+      const owned = state.generators[id] || 0;
+      const info = getBulkPurchaseInfo(def.baseCost, def.costScale, owned, state.stardust, state.buyMultiplier);
+      if (info.count <= 0 || state.stardust < info.totalCost) return;
+
+      state.stardust -= info.totalCost;
+      state.generators[id] = owned + info.count;
+      sound.playBuy();
+      showToast(`${info.count}x ${def.name} gebaut!`, 'success');
+      checkNewMilestones();
+      renderAll();
+      saveGame(true);
+    }
+
+    function buyClickUpgrade(id) {
+      const def = CLICK_UPGRADE_DEFS.find((u) => u.id === id);
+      if (!def) return;
+      const lvl = state.clickUpgrades[id] || 0;
+      const cost = Math.floor(def.baseCost * Math.pow(def.costScale, lvl));
+      if (state.stardust < cost) return;
+
+      state.stardust -= cost;
+      state.clickUpgrades[id] = lvl + 1;
+      sound.playBuy();
+      showToast(`${def.name} (Stufe ${lvl + 1}) erworben!`, 'success');
+      renderAll();
+      saveGame(true);
+    }
+
+    function buySynergy(id) {
+      const def = SYNERGY_DEFS.find((s) => s.id === id);
+      if (!def || state.synergies[id] || !def.check(state) || state.stardust < def.cost) return;
+
+      state.stardust -= def.cost;
+      state.synergies[id] = true;
+      sound.playBuy();
+      addChronicleEntry(`Generator-Synergie "${def.name}" aktiviert.`);
+      showToast(`Synergie "${def.name}" aktiviert!`, 'success');
+      renderAll();
+      saveGame(true);
+    }
+
+    function buyResearch(id) {
+      const def = RESEARCH_DEFS.find((r) => r.id === id);
+      if (!def) return;
+      const lvl = state.research[id] || 0;
+      if (lvl >= def.maxLevel) return;
+      const cost = Math.floor(def.baseCost * Math.pow(def.costScale, lvl));
+      if (state.stardust < cost) return;
+
+      state.stardust -= cost;
+      state.research[id] = lvl + 1;
+      sound.playBuy();
+      addChronicleEntry(`Forschung "${def.name}" (Stufe ${lvl + 1}) abgeschlossen.`);
+      showToast(`${def.name} auf Stufe ${lvl + 1} erforscht!`, 'success');
+      renderAll();
+      saveGame(true);
+    }
+
+    function getExcavationCost() {
+      const mastery = state.dmUpgrades?.dm_relic_mastery || 0;
+      const discount = Math.max(0.35, Math.pow(0.85, mastery));
+      const idx = state.relicExcavations || 0;
+      return {
+        sd: Math.floor(5000 * Math.pow(2.15, idx) * discount),
+        shards: Math.max(1, Math.floor((2 + Math.floor(idx / 2)) * discount))
+      };
+    }
+
+    function excavateOrUpgradeRelic(targetId = null) {
+      if (targetId) {
+        const def = RELIC_DEFS.find((r) => r.id === targetId);
+        if (!def) return;
+        const curLvl = state.relics[targetId]?.level || 0;
+        if (curLvl <= 0) return;
+        const sdCost = Math.floor(4000 * Math.pow(1.9, curLvl));
+        const shardCost = Math.max(1, Math.floor(2 + curLvl * 0.8));
+        if (state.stardust < sdCost || state.runeShards < shardCost) return;
+
+        state.stardust -= sdCost;
+        state.runeShards -= shardCost;
+        state.relics[targetId].level = curLvl + 1;
+        sound.playBuy();
+        showToast(`${def.name} auf Stufe ${curLvl + 1} aufgewertet!`, 'success');
+        renderAll();
+        saveGame(true);
+        return;
+      }
+
+      // Neue Ausgrabung
+      const cost = getExcavationCost();
+      if (state.stardust < cost.sd || state.runeShards < cost.shards) return;
+
+      state.stardust -= cost.sd;
+      state.runeShards -= cost.shards;
+      state.relicExcavations = (state.relicExcavations || 0) + 1;
+
+      const unowned = RELIC_DEFS.filter((r) => (state.relics[r.id]?.level || 0) === 0);
+      const chosen = unowned.length > 0
+        ? unowned[Math.floor(Math.random() * unowned.length)]
+        : RELIC_DEFS[Math.floor(Math.random() * RELIC_DEFS.length)];
+
+      const prevLvl = state.relics[chosen.id]?.level || 0;
+      state.relics[chosen.id].level = prevLvl + 1;
+
+      // Automatisch ausrüsten, falls noch ein Slot frei ist
+      const maxSlots = getMaxRelicSlots(state);
+      if (!state.equippedRelics.includes(chosen.id) && state.equippedRelics.length < maxSlots) {
+        state.equippedRelics.push(chosen.id);
+      }
+
+      sound.playBuy();
+      addChronicleEntry(`Relikt "${chosen.name}" (${chosen.rarity}) auf Stufe ${prevLvl + 1} gebracht.`);
+      showToast(`Relikt "${chosen.name}" (Stufe ${prevLvl + 1}) entdeckt!`, 'success');
+      checkNewMilestones();
+      renderAll();
+      saveGame(true);
+    }
+
+    function toggleEquipRelic(relicId) {
+      const lvl = state.relics[relicId]?.level || 0;
+      if (lvl <= 0) return;
+      const idx = state.equippedRelics.indexOf(relicId);
+      if (idx >= 0) {
+        state.equippedRelics.splice(idx, 1);
+        sound.playClick(3);
+      } else {
+        const maxSlots = getMaxRelicSlots(state);
+        if (state.equippedRelics.length >= maxSlots) {
+          showToast(`Maximal ${maxSlots} Relikte gleichzeitig ausrüstbar.`, 'warn');
+          return;
+        }
+        state.equippedRelics.push(relicId);
+        sound.playClick(8);
+      }
+      renderAll();
+      saveGame(true);
+    }
+
+    function craftOrRankRune(runeId) {
+      const def = RUNE_DEFS.find((r) => r.id === runeId);
+      if (!def) return;
+      const curRank = state.runes[runeId]?.rank || 0;
+      const shardCost = 2 + curRank * 2;
+      if (state.runeShards < shardCost) return;
+
+      state.runeShards -= shardCost;
+      state.runes[runeId].rank = curRank + 1;
+
+      // Falls noch ein leerer Sockel existiert und Rune noch nicht gesockelt ist, einsetzen
+      if (curRank === 0 && !state.runeSockets.includes(runeId)) {
+        const emptyIdx = state.runeSockets.findIndex((s) => !s);
+        if (emptyIdx >= 0) {
+          state.runeSockets[emptyIdx] = runeId;
+        }
+      }
+
+      sound.playBuy();
+      addChronicleEntry(`Rune ${def.name} (${def.symbol}) auf Rang ${curRank + 1} geschmiedet.`);
+      showToast(`Rune ${def.name} auf Rang ${curRank + 1}!`, 'success');
+      checkNewMilestones();
+      renderAll();
+      saveGame(true);
+    }
+
+    function cycleRuneSocket(socketIdx) {
+      const unlockedRunes = RUNE_DEFS.filter((r) => (state.runes[r.id]?.rank || 0) > 0);
+      if (unlockedRunes.length === 0) {
+        showToast('Schmiede zuerst eine Rune!', 'warn');
+        return;
+      }
+      const currentId = state.runeSockets[socketIdx];
+      if (!currentId) {
+        const unused = unlockedRunes.find((r) => !state.runeSockets.includes(r.id)) || unlockedRunes[0];
+        state.runeSockets[socketIdx] = unused.id;
+      } else {
+        const pos = unlockedRunes.findIndex((r) => r.id === currentId);
+        const nextPos = pos + 1;
+        if (nextPos >= unlockedRunes.length) {
+          state.runeSockets[socketIdx] = null;
+        } else {
+          state.runeSockets[socketIdx] = unlockedRunes[nextPos].id;
+        }
+      }
+      sound.playClick(5);
+      renderAll();
+      saveGame(true);
+    }
+
+    function craftShardsFromSd() {
+      const cost = 25000;
+      if (state.stardust < cost) return;
+      state.stardust -= cost;
+      state.runeShards += 2;
+      sound.playBuy();
+      showToast('+2 Runensplitter destilliert!', 'success');
+      renderAll();
+    }
+
+    function craftShardsFromDm() {
+      if (state.darkMatter < 2) return;
+      state.darkMatter -= 2;
+      state.runeShards += 15;
+      sound.playBuy();
+      showToast('+15 Runensplitter aus Dunkler Materie gewonnen!', 'success');
+      renderAll();
+    }
+
+    function synthesizeEnergy(isAuto = false) {
+      const cost = Math.floor(250 * Math.pow(1.45, state.energySynthesizedCount || 0));
+      if (state.stardust < cost) return;
+
+      state.stardust -= cost;
+      state.energy += 1;
+      state.energySynthesizedCount += 1;
+      if (!isAuto) {
+        sound.playBuy();
+        showToast('+1 Kosmische Energie gebündelt!', 'success');
+      }
+      checkNewMilestones();
+      renderAll();
+    }
+
+    function forgePlasma() {
+      if (state.energy < 10) return;
+      state.energy -= 10;
+      state.plasma = (state.plasma || 0) + 1;
+      sound.playBuy();
+      showToast('+1 Kosmisches Plasma erzeugt!', 'success');
+      checkNewMilestones();
+      renderAll();
+      saveGame(true);
+    }
+
+    function convertKeToSd() {
+      if (state.energy < 5) return;
+      state.energy -= 5;
+      const bonusSd = Math.max(100, computeSPS(state) * 20);
+      state.stardust += bonusSd;
+      state.runStardust += bonusSd;
+      state.totalStardust += bonusSd;
+      sound.playBuy();
+      showToast(`5 KE entladen → +${formatNumber(bonusSd, 1)} SD!`, 'success');
+      renderAll();
+    }
+
+    function buyRebirthUpgrade(id) {
+      const def = REBIRTH_UPGRADE_DEFS.find((u) => u.id === id);
+      if (!def) return;
+      const lvl = state.rebirthUpgrades[id] || 0;
+      if (lvl >= def.maxLevel || state.rebirthSparks < def.cost) return;
+
+      state.rebirthSparks -= def.cost;
+      state.rebirthUpgrades[id] = lvl + 1;
+      sound.playBuy();
+      showToast(`${def.name} (Stufe ${lvl + 1}) aktiviert!`, 'success');
+      renderAll();
+      saveGame(true);
+    }
+
+    function buyDmUpgrade(id) {
+      const def = DM_UPGRADE_DEFS.find((d) => d.id === id);
+      if (!def) return;
+      const lvl = state.dmUpgrades[id] || 0;
+      const cost = def.cost + lvl;
+      if (lvl >= def.maxLevel || state.darkMatter < cost) return;
+
+      state.darkMatter -= cost;
+      state.dmUpgrades[id] = lvl + 1;
+      sound.playBuy();
+      showToast(`${def.name} (Stufe ${lvl + 1}) verstärkt!`, 'supernova');
+      renderAll();
+      saveGame(true);
+    }
+
+    function buyEvoUpgrade(id) {
+      const def = EVO_UPGRADE_DEFS.find((e) => e.id === id);
+      if (!def) return;
+      const lvl = state.evoUpgrades[id] || 0;
+      const cost = def.cost + lvl;
+      if (lvl >= def.maxLevel || state.evolutionDna < cost) return;
+
+      state.evolutionDna -= cost;
+      state.evoUpgrades[id] = lvl + 1;
+      sound.playBuy();
+      addChronicleEntry(`Evolutions-Trait "${def.name}" auf Stufe ${lvl + 1} entwickelt.`);
+      showToast(`Evolutions-Trait "${def.name}" freigeschaltet!`, 'success');
+      renderAll();
+      saveGame(true);
+    }
+
+    function resetCurrentRunFields() {
+      const startSd =
+        (state.rebirthUpgrades?.rb_start_sd || 0) * 2000 +
+        (state.dmUpgrades?.dm_core_seed || 0) * 3500;
+      const startKe = (state.rebirthUpgrades?.rb_ke_start || 0) * 3;
+
+      state.stardust = startSd;
+      state.runStardust = startSd;
+      state.totalStardust += startSd;
+      state.energy = startKe;
+      state.energySynthesizedCount = 0;
+      state.plasma = 0;
+      state.resonance = 0;
+      state.overdriveRemaining = 0;
+
+      for (const g of GENERATOR_DEFS) state.generators[g.id] = 0;
+      for (const c of CLICK_UPGRADE_DEFS) state.clickUpgrades[c.id] = 0;
+    }
+
+    function triggerRebirth(isAuto = false) {
+      const gainedSparks = computePendingRebirthSparks(state);
+      if (gainedSparks <= 0) return;
+
+      state.rebirthSparks += gainedSparks;
+      state.rebirths = (state.rebirths || 0) + 1;
+      resetCurrentRunFields();
+
+      if (!isAuto) {
+        sound.playReset(1);
+        addChronicleEntry(`Rebirth #${state.rebirths} abgeschlossen (+${gainedSparks} Rebirth-Funken).`);
+        showToast(`Rebirth abgeschlossen! +${gainedSparks} Rebirth-Funken erhalten.`, 'info');
+      }
+      checkNewMilestones();
+      renderAll();
+      saveGame(true);
+    }
+
+    function triggerSupernova() {
+      const gainedDm = computePendingDM(state);
+      if (gainedDm <= 0) return;
+
+      state.darkMatter += gainedDm;
+      state.supernovas += 1;
+      resetCurrentRunFields();
+
+      sound.playReset(2);
+      addChronicleEntry(`Supernova #${state.supernovas} gezündet (+${gainedDm} Dunkle Materie).`);
+      showToast(`Supernova gezündet! +${gainedDm} Dunkle Materie erhalten.`, 'supernova');
+      checkNewMilestones();
+      renderAll();
+      saveGame(true);
+    }
+
+    function triggerEvolution() {
+      const gainedDna = computePendingDNA(state);
+      if (gainedDna <= 0) return;
+
+      state.evolutionDna = (state.evolutionDna || 0) + gainedDna;
+      state.evolutions = (state.evolutions || 0) + 1;
+
+      // Evolution komprimiert Supernova- & Rebirth-Stufe zu Evolutions-DNA
+      state.darkMatter = 0;
+      state.rebirthSparks = 0;
+      for (const ru of REBIRTH_UPGRADE_DEFS) state.rebirthUpgrades[ru.id] = 0;
+      for (const dm of DM_UPGRADE_DEFS) state.dmUpgrades[dm.id] = 0;
+      for (const r of RESEARCH_DEFS) state.research[r.id] = 0;
+      resetCurrentRunFields();
+
+      sound.playReset(3);
+      addChronicleEntry(`KOSMISCHE EVOLUTION #${state.evolutions} vollzogen (+${gainedDna} Evolutions-DNA).`);
+      showToast(`Kosmische Evolution vollzogen! +${gainedDna} Evolutions-DNA!`, 'supernova');
+      checkNewMilestones();
+      renderAll();
+      saveGame(true);
+    }
+
+    function handleSectorAction(id) {
+      const sec = SECTOR_DEFS.find((s) => s.id === id);
+      if (!sec) return;
+      const unlocked = state.unlockedSectors.includes(id);
+
+      if (!unlocked) {
+        if (state.stardust < sec.unlockCost) return;
+        state.stardust -= sec.unlockCost;
+        state.unlockedSectors.push(id);
+        state.activeSector = id;
+        sound.playBuy();
+        addChronicleEntry(`Neuer Sektor "${sec.name}" erschlossen.`);
+        showToast(`Sektor "${sec.name}" erschlossen und aktiviert!`, 'success');
+      } else {
+        state.activeSector = id;
+        sound.playClick(6);
+        showToast(`Kurs gesetzt auf Sektor "${sec.name}".`, 'info');
+      }
+      checkNewMilestones();
+      renderAll();
+      saveGame(true);
+    }
+
+    function toggleAutomation(id) {
+      const def = AUTOMATION_DEFS.find((a) => a.id === id);
+      if (!def || !def.unlocked(state)) return;
+      state.automationEnabled[id] = !state.automationEnabled[id];
+      sound.playClick(4);
+      renderAutomation();
+      saveGame(true);
+    }
+
+    function checkNewMilestones() {
+      for (const m of MILESTONE_DEFS) {
+        if (!unlockedMilestoneIds.has(m.id) && m.check(state)) {
+          unlockedMilestoneIds.add(m.id);
+          if ((state.research?.rune_carving || 0) > 0) {
+            state.runeShards += state.research.rune_carving;
+          }
+          addChronicleEntry(`Meilenstein erreicht: "${m.title}" (${m.rewardText}).`);
+          showToast(`Meilenstein: "${m.title}" (${m.rewardText})`, 'success');
+        }
+      }
+    }
+
+    function setActiveTab(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach((panel) => {
+        panel.classList.toggle('hidden', panel.id !== `tab-${tabId}`);
+      });
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const active = btn.dataset.tab === tabId;
+        btn.className = `tab-btn px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer ${
+          active
+            ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+            : 'bg-slate-900/70 text-slate-300 hover:bg-slate-800 border border-slate-800'
+        }`;
+      });
+
+      renderAll();
+    }
+
+    function buildStaticLists() {
+      const genList = document.getElementById('generators-list');
+      genList.innerHTML = GENERATOR_DEFS.map(
+        (g) => `
+          <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xl">${g.icon}</span>
+                  <div>
+                    <h3 class="font-display font-bold text-sm text-white">${g.name}</h3>
+                    <div class="text-[11px] text-slate-400">${g.desc}</div>
+                  </div>
+                </div>
+                <span id="gen-count-${g.id}" class="text-xs font-mono px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/25 shrink-0">
+                  0x
+                </span>
+              </div>
+
+              <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-cyan-300/90 font-medium">
+                <span>Einzeln: <strong id="gen-unit-sps-${g.id}">+0</strong> SD/s</span>
+                <span>Gesamt: <strong id="gen-total-sps-${g.id}" class="text-white">+0</strong> SD/s</span>
+              </div>
+
+              <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+                <span id="gen-ms-label-${g.id}">Nächster Meilenstein: 10x (+20%)</span>
+                <span id="gen-ms-mult-${g.id}" class="font-mono text-indigo-300">1,00x</span>
+              </div>
+            </div>
+
+            <button
+              id="buy-gen-${g.id}"
+              type="button"
+              data-gen-id="${g.id}"
+              class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span id="gen-buy-label-${g.id}">Kaufen (1x)</span>
+              <span id="gen-cost-${g.id}" class="font-mono font-bold">0 SD</span>
+            </button>
+          </div>
+        `
+      ).join('');
+
+      const clickList = document.getElementById('click-upgrades-list');
+      clickList.innerHTML = CLICK_UPGRADE_DEFS.map(
+        (u) => `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-2">
+            <div>
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-semibold text-xs text-white flex items-center gap-1.5">
+                  <span>${u.icon}</span> ${u.name}
+                </span>
+                <span id="click-lvl-${u.id}" class="text-[11px] font-mono text-indigo-300">Lv. 0</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-1">${u.desc}</p>
+            </div>
+            <button
+              id="buy-click-${u.id}"
+              type="button"
+              data-click-id="${u.id}"
+              class="w-full py-1.5 px-2.5 rounded-lg bg-indigo-600/85 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span>Verbessern</span>
+              <span id="click-cost-${u.id}" class="font-mono">0</span>
+            </button>
+          </div>
+        `
+      ).join('');
+
+      const symList = document.getElementById('synergies-list');
+      symList.innerHTML = SYNERGY_DEFS.map(
+        (sy) => `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold text-white">${sy.name}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${sy.desc}</div>
+              <div id="syn-req-${sy.id}" class="text-[10px] text-amber-300/90 mt-1"></div>
+            </div>
+            <button
+              id="buy-syn-${sy.id}"
+              type="button"
+              data-syn-id="${sy.id}"
+              class="shrink-0 px-3 py-1.5 rounded-lg bg-purple-600/85 hover:bg-purple-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed"
+            >
+              ${formatNumber(sy.cost)} SD
+            </button>
+          </div>
+        `
+      ).join('');
+
+      const resList = document.getElementById('research-list');
+      resList.innerHTML = RESEARCH_DEFS.map(
+        (r) => `
+          <div id="res-card-${r.id}" class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-2.5">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-semibold">${r.branch}</span>
+                <span id="res-lvl-${r.id}" class="text-[11px] font-mono text-cyan-300">0 / ${r.maxLevel}</span>
+              </div>
+              <div class="font-display font-bold text-sm text-white mt-1.5">${r.name}</div>
+              <div class="text-xs text-slate-400 mt-0.5">${r.desc}</div>
+            </div>
+            <button
+              id="buy-res-${r.id}"
+              type="button"
+              data-res-id="${r.id}"
+              class="w-full py-1.5 px-3 rounded-xl bg-cyan-600/85 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span>Erforschen</span>
+              <span id="res-cost-${r.id}" class="font-mono">0</span>
+            </button>
+          </div>
+        `
+      ).join('');
+
+      const relicsList = document.getElementById('relics-list');
+      relicsList.innerHTML = RELIC_DEFS.map(
+        (rel) => `
+          <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-2xl">${rel.icon}</span>
+                  <div>
+                    <h3 class="font-display font-bold text-sm text-white">${rel.name}</h3>
+                    <span class="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border mt-0.5 ${RARITY_STYLES[rel.rarity] || ''}">${rel.rarity}</span>
+                  </div>
+                </div>
+                <span id="relic-lvl-${rel.id}" class="text-xs font-mono text-amber-300 font-bold">Nicht entdeckt</span>
+              </div>
+              <p class="text-xs text-slate-300 mt-2.5">${rel.bonusText}</p>
+            </div>
+            <div class="flex gap-2">
+              <button
+                id="relic-equip-${rel.id}"
+                type="button"
+                data-relic-equip="${rel.id}"
+                class="flex-1 py-1.5 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-amber-200 transition cursor-pointer disabled:cursor-not-allowed"
+              >
+                Ausrüsten
+              </button>
+              <button
+                id="relic-upgrade-${rel.id}"
+                type="button"
+                data-relic-up="${rel.id}"
+                class="flex-1 py-1.5 px-2.5 rounded-xl bg-amber-600/85 hover:bg-amber-500 disabled:bg-slate-800 disabled:text-slate-500 text-xs font-semibold text-white transition cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span id="relic-up-cost-${rel.id}">Stufe +1</span>
+              </button>
+            </div>
+          </div>
+        `
+      ).join('');
+
+      const runesList = document.getElementById('runes-list');
+      runesList.innerHTML = RUNE_DEFS.map(
+        (rn) => `
+          <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-2.5">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-display font-bold text-sm text-white flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-teal-500/15 border border-teal-400/30 text-teal-300 flex items-center justify-center font-mono text-base">${rn.symbol}</span>
+                  ${rn.name}
+                </span>
+                <span id="rune-rank-${rn.id}" class="text-xs font-mono text-teal-300">Rang 0</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-1.5">${rn.bonusText}</p>
+            </div>
+            <button
+              id="buy-rune-${rn.id}"
+              type="button"
+              data-rune-id="${rn.id}"
+              class="w-full py-1.5 px-3 rounded-xl bg-teal-600/85 hover:bg-teal-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span id="rune-action-${rn.id}">Schmieden</span>
+              <span id="rune-cost-${rn.id}" class="font-mono">2 RS</span>
+            </button>
+          </div>
+        `
+      ).join('');
+
+      const rbUpList = document.getElementById('rebirth-upgrades-list');
+      rbUpList.innerHTML = REBIRTH_UPGRADE_DEFS.map(
+        (u) => `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-white">${u.name}</span>
+                <span id="rb-up-lvl-${u.id}" class="text-[10px] font-mono text-sky-300">0/${u.maxLevel}</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">${u.desc}</p>
+            </div>
+            <button
+              id="buy-rb-up-${u.id}"
+              type="button"
+              data-rb-up="${u.id}"
+              class="shrink-0 px-2.5 py-1.5 rounded-lg bg-sky-600/85 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed"
+            >
+              ${u.cost} RF
+            </button>
+          </div>
+        `
+      ).join('');
+
+      const dmList = document.getElementById('dm-upgrades-list');
+      dmList.innerHTML = DM_UPGRADE_DEFS.map(
+        (d) => `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span>${d.icon}</span>
+                <span class="text-xs font-bold text-white">${d.name}</span>
+                <span id="dm-lvl-${d.id}" class="text-[10px] font-mono text-fuchsia-300">0/${d.maxLevel}</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">${d.desc}</p>
+            </div>
+            <button
+              id="buy-dm-${d.id}"
+              type="button"
+              data-dm-id="${d.id}"
+              class="shrink-0 px-2.5 py-1.5 rounded-lg bg-fuchsia-600/85 hover:bg-fuchsia-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span id="dm-cost-${d.id}">0 DM</span>
+            </button>
+          </div>
+        `
+      ).join('');
+
+      const evoList = document.getElementById('evo-upgrades-list');
+      evoList.innerHTML = EVO_UPGRADE_DEFS.map(
+        (e) => `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-bold text-white">${e.name}</span>
+                <span id="evo-lvl-${e.id}" class="text-[10px] font-mono text-emerald-300">0/${e.maxLevel}</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-0.5">${e.desc}</p>
+            </div>
+            <button
+              id="buy-evo-${e.id}"
+              type="button"
+              data-evo-id="${e.id}"
+              class="shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span id="evo-cost-${e.id}">0 DNA</span>
+            </button>
+          </div>
+        `
+      ).join('');
+
+      const secList = document.getElementById('sectors-list');
+      secList.innerHTML = SECTOR_DEFS.map(
+        (s) => `
+          <div id="sector-card-${s.id}" class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-2xl">${s.icon}</span>
+                  <div>
+                    <h3 class="font-display font-bold text-base text-white">${s.name}</h3>
+                    <div class="text-[10px] text-cyan-300 font-mono">
+                      ${s.spsMult}x SD • ${s.keMult}x KE • ${s.dmMult}x DM • ${s.shardMult}x RS
+                    </div>
+                  </div>
+                </div>
+                <span id="sector-status-${s.id}" class="text-[11px] font-semibold px-2.5 py-1 rounded-full"></span>
+              </div>
+              <p class="text-xs text-slate-400 mt-2.5 leading-relaxed">${s.desc}</p>
+            </div>
+
+            <button
+              id="sector-btn-${s.id}"
+              type="button"
+              data-sector-id="${s.id}"
+              class="w-full py-2 px-3 rounded-xl text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed"
+            ></button>
+          </div>
+        `
+      ).join('');
+
+      const autoList = document.getElementById('automation-list');
+      autoList.innerHTML = AUTOMATION_DEFS.map(
+        (a) => `
+          <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-display font-bold text-sm text-white">${a.name}</h3>
+                <span id="auto-lock-${a.id}" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">Gesperrt</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1.5">${a.desc}</p>
+            </div>
+            <button
+              id="auto-toggle-${a.id}"
+              type="button"
+              data-auto-id="${a.id}"
+              class="w-full py-2 px-3 rounded-xl text-xs font-bold transition cursor-pointer disabled:cursor-not-allowed"
+            >
+              Aus
+            </button>
+          </div>
+        `
+      ).join('');
+
+      // Delegierte Events
+      genList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-gen-id]');
+        if (btn) buyGenerator(btn.dataset.genId);
+      });
+      clickList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-click-id]');
+        if (btn) buyClickUpgrade(btn.dataset.clickId);
+      });
+      symList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-syn-id]');
+        if (btn) buySynergy(btn.dataset.synId);
+      });
+      resList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-res-id]');
+        if (btn) buyResearch(btn.dataset.resId);
+      });
+      relicsList.addEventListener('click', (e) => {
+        const eqBtn = e.target.closest('[data-relic-equip]');
+        if (eqBtn) {
+          toggleEquipRelic(eqBtn.dataset.relicEquip);
+          return;
+        }
+        const upBtn = e.target.closest('[data-relic-up]');
+        if (upBtn) excavateOrUpgradeRelic(upBtn.dataset.relicUp);
+      });
+      runesList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-rune-id]');
+        if (btn) craftOrRankRune(btn.dataset.runeId);
+      });
+      rbUpList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-rb-up]');
+        if (btn) buyRebirthUpgrade(btn.dataset.rbUp);
+      });
+      dmList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-dm-id]');
+        if (btn) buyDmUpgrade(btn.dataset.dmId);
+      });
+      evoList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-evo-id]');
+        if (btn) buyEvoUpgrade(btn.dataset.evoId);
+      });
+      secList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-sector-id]');
+        if (btn) handleSectorAction(btn.dataset.sectorId);
+      });
+      autoList.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-auto-id]');
+        if (btn) toggleAutomation(btn.dataset.autoId);
+      });
+    }
+
+    function renderDynamicNumbers() {
+      const sps = computeSPS(state);
+      if (sps > state.peakSps) state.peakSps = sps;
+      const keps = computeKePerSec(state);
+      const clickPower = computeClickPower(state);
+      const activeSector = getActiveSector(state);
+      const pendingRebirth = computePendingRebirthSparks(state);
+      const pendingDm = computePendingDM(state);
+      const pendingDna = computePendingDNA(state);
+      const meta = computeMetaBonuses(state);
+
+      document.getElementById('header-sector-name').textContent = ` ${activeSector.name}`;
+      document.getElementById('header-stardust').textContent = formatNumber(state.stardust);
+      document.getElementById('header-sps').textContent = `${formatNumber(sps, 1)}/s`;
+      document.getElementById('header-energy').textContent = formatNumber(state.energy);
+      document.getElementById('header-plasma').textContent = `| PL: ${formatNumber(state.plasma || 0)}`;
+      document.getElementById('header-shards').textContent = formatNumber(state.runeShards || 0);
+      document.getElementById('header-sparks').textContent = formatNumber(state.rebirthSparks || 0);
+      document.getElementById('header-dm').textContent = formatNumber(state.darkMatter || 0);
+      document.getElementById('header-dna').textContent = formatNumber(state.evolutionDna || 0);
+
+      document.getElementById('main-stardust').textContent = formatNumber(state.stardust);
+      document.getElementById('main-sps').textContent = formatNumber(sps, 1);
+
+      const clickStr = formatNumber(clickPower, clickPower < 10 && clickPower % 1 !== 0 ? 1 : 0);
+      document.getElementById('click-power-badge').textContent = `+${clickStr} SD / Klick`;
+      document.getElementById('btn-click-sub').textContent = `+${clickStr} SD`;
+
+      // Anomalie-Box
+      const anomalyBox = document.getElementById('anomaly-box');
+      const anomalyTimer = document.getElementById('anomaly-timer');
+      if (state.anomalyActive) {
+        anomalyBox.classList.remove('opacity-50');
+        anomalyTimer.textContent = `${Math.ceil(state.anomalyRemaining)}s`;
+        document.getElementById('claim-anomaly-btn').disabled = false;
+      } else {
+        anomalyBox.classList.add('opacity-55');
+        anomalyTimer.textContent = `${Math.ceil(state.anomalySpawnTimer)}s`;
+        document.getElementById('claim-anomaly-btn').disabled = true;
+      }
+
+      // Resonanz-Overdrive
+      const coreBtn = document.getElementById('collect-btn');
+      const resBar = document.getElementById('resonance-bar-fill');
+      const resStatus = document.getElementById('resonance-status');
+      const resHint = document.getElementById('resonance-hint');
+
+      if (state.overdriveRemaining > 0) {
+        coreBtn.classList.add('overdrive-active');
+        resBar.style.width = `${Math.min(100, (state.overdriveRemaining / 12) * 100)}%`;
+        resStatus.textContent = `OVERDRIVE (${state.overdriveRemaining.toFixed(1)}s)`;
+        resHint.innerHTML = `<strong class="text-amber-300">Overdrive aktiv!</strong> Massive Steigerung von SD/s &amp; Klicks.`;
+      } else {
+        coreBtn.classList.remove('overdrive-active');
+        resBar.style.width = `${Math.min(100, state.resonance)}%`;
+        resStatus.textContent = `${Math.floor(state.resonance)}%`;
+        resHint.innerHTML = `Klicke aktiv für <strong class="text-pink-200">2,5x+ Ertrag</strong> bei 100% Ladung.`;
+      }
+
+      // Kosmischer Puls
+      const pulseBtn = document.getElementById('cosmic-pulse-btn');
+      const pulseLabel = document.getElementById('pulse-cooldown-label');
+      if (state.pulseCooldownRemaining > 0) {
+        pulseBtn.disabled = true;
+        pulseLabel.textContent = `${Math.ceil(state.pulseCooldownRemaining)}s`;
+      } else {
+        pulseBtn.disabled = false;
+        pulseLabel.textContent = 'Bereit';
+      }
+
+      // KE & Plasma
+      const keConduitLvl = state.dmUpgrades?.dm_ke_conduit || 0;
+      const sdBonusPerKe = (0.04 * Math.pow(2, keConduitLvl) * meta.keEffMult * 100 * state.energy).toFixed(0);
+      const clickBonusPerKe = (0.06 * Math.pow(2, keConduitLvl) * meta.keEffMult * 100 * state.energy).toFixed(0);
+      document.getElementById('energy-count').textContent = `${formatNumber(state.energy)} KE (+${formatNumber(keps, 1)}/s)`;
+      document.getElementById('plasma-count').textContent = `${formatNumber(state.plasma || 0)} Plasma (PL)`;
+      document.getElementById('energy-bonus-text').textContent = `+${sdBonusPerKe}% SD/s & +${clickBonusPerKe}% Klick`;
+      document.getElementById('energy-cost-label').textContent = `${formatNumber(Math.floor(250 * Math.pow(1.45, state.energySynthesizedCount || 0)))} SD`;
+      document.getElementById('forge-plasma-btn').disabled = state.energy < 10;
+      document.getElementById('ke-convert-label').textContent = `5 KE → +${formatNumber(Math.max(100, sps * 20), 0)} SD`;
+      document.getElementById('convert-ke-to-sd-btn').disabled = state.energy < 5;
+
+      // Runensplitter
+      document.getElementById('rune-shards-display').textContent = `${formatNumber(state.runeShards || 0)} RS`;
+      document.getElementById('craft-shards-sd-btn').disabled = state.stardust < 25000;
+      document.getElementById('craft-shards-dm-btn').disabled = state.darkMatter < 2;
+
+      // Reset-Stufen (Rebirth, Supernova, Evolution)
+      document.getElementById('rebirth-count-badge').textContent = `${formatNumber(state.rebirths || 0)} Rebirths`;
+      document.getElementById('pending-rebirth-sparks').textContent = pendingRebirth > 0 ? `+${formatNumber(pendingRebirth)} RF` : '+0 RF';
+      document.getElementById('trigger-rebirth-btn').disabled = pendingRebirth <= 0;
+      document.getElementById('rebirth-sparks-balance').textContent = `${formatNumber(state.rebirthSparks || 0)} RF`;
+
+      document.getElementById('supernova-count-badge').textContent = `${formatNumber(state.supernovas || 0)} Supernovas`;
+      document.getElementById('pending-dm-display').textContent = pendingDm > 0 ? `+${formatNumber(pendingDm)} DM` : '+0 DM';
+      document.getElementById('trigger-supernova-btn').disabled = pendingDm <= 0;
+      document.getElementById('dm-shop-balance').textContent = `${formatNumber(state.darkMatter || 0)} DM`;
+
+      document.getElementById('evolution-count-badge').textContent = `${formatNumber(state.evolutions || 0)} Evolutionen`;
+      document.getElementById('pending-dna-display').textContent = pendingDna > 0 ? `+${formatNumber(pendingDna)} DNA` : '+0 DNA';
+      document.getElementById('trigger-evolution-btn').disabled = pendingDna <= 0;
+      document.getElementById('dna-shop-balance').textContent = `${formatNumber(state.evolutionDna || 0)} DNA`;
+
+      // Statistiken
+      document.getElementById('stat-total-stardust').textContent = formatNumber(state.totalStardust);
+      document.getElementById('stat-run-stardust').textContent = formatNumber(state.runStardust);
+      document.getElementById('stat-peak-sps').textContent = `${formatNumber(state.peakSps, 1)}/s`;
+      document.getElementById('stat-clicks').textContent = formatNumber(state.totalClicks);
+      document.getElementById('stat-resets-12').textContent = `${formatNumber(state.rebirths || 0)} / ${formatNumber(state.supernovas || 0)}`;
+      document.getElementById('stat-evo-time').textContent = `${formatNumber(state.evolutions || 0)} • ${formatDuration(state.playtimeSec)}`;
+    }
+
+    function renderRelicsAndRunes() {
+      const maxSlots = getMaxRelicSlots(state);
+      document.getElementById('relic-slots-cap').textContent = `${maxSlots} Relikte`;
+
+      const exCost = getExcavationCost();
+      const exBtn = document.getElementById('excavate-relic-btn');
+      document.getElementById('excavate-cost-label').textContent = `(${formatNumber(exCost.sd)} SD + ${exCost.shards} RS)`;
+      exBtn.disabled = state.stardust < exCost.sd || state.runeShards < exCost.shards;
+
+      const slotsBar = document.getElementById('equipped-relics-bar');
+      const slotHtml = [];
+      for (let i = 0; i < maxSlots; i++) {
+        const relId = state.equippedRelics[i];
+        const relDef = RELIC_DEFS.find((r) => r.id === relId);
+        if (relDef) {
+          const lvl = state.relics[relId]?.level || 0;
+          slotHtml.push(`
+            <div class="p-2.5 rounded-xl bg-amber-950/35 border border-amber-400/40 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-lg">${relDef.icon}</span>
+                <div class="truncate">
+                  <div class="text-xs font-bold text-amber-200 truncate">${relDef.name}</div>
+                  <div class="text-[10px] text-amber-300/80 font-mono">Lv. ${lvl} (2x Slot)</div>
+                </div>
+              </div>
+              <button type="button" data-relic-equip="${relDef.id}" class="text-[10px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer">
+                ✕
+              </button>
+            </div>
+          `);
+        } else {
+          slotHtml.push(`
+            <div class="p-2.5 rounded-xl bg-slate-900/60 border border-dashed border-slate-700 flex items-center justify-center text-[11px] text-slate-500">
+              Slot ${i + 1} (Frei)
+            </div>
+          `);
+        }
+      }
+      slotsBar.innerHTML = slotHtml.join('');
+
+      for (const rel of RELIC_DEFS) {
+        const lvl = state.relics[rel.id]?.level || 0;
+        const isEquipped = state.equippedRelics.includes(rel.id);
+        const lvlEl = document.getElementById(`relic-lvl-${rel.id}`);
+        const eqBtn = document.getElementById(`relic-equip-${rel.id}`);
+        const upBtn = document.getElementById(`relic-upgrade-${rel.id}`);
+        const upCostEl = document.getElementById(`relic-up-cost-${rel.id}`);
+
+        if (lvl <= 0) {
+          lvlEl.textContent = 'Nicht entdeckt';
+          eqBtn.disabled = true;
+          eqBtn.textContent = 'Ausrüsten';
+          upBtn.disabled = true;
+          upCostEl.textContent = 'Noch nicht gefunden';
+        } else {
+          lvlEl.textContent = `Stufe ${lvl}`;
+          eqBtn.disabled = false;
+          eqBtn.textContent = isEquipped ? 'Ausgerüstet ✓' : 'Ausrüsten';
+          const sdCost = Math.floor(4000 * Math.pow(1.9, lvl));
+          const shardCost = Math.max(1, Math.floor(2 + lvl * 0.8));
+          upCostEl.textContent = `Lv+1 (${formatNumber(sdCost)} SD, ${shardCost} RS)`;
+          upBtn.disabled = state.stardust < sdCost || state.runeShards < shardCost;
+        }
+      }
+
+      // Runen
+      for (const rn of RUNE_DEFS) {
+        const rank = state.runes[rn.id]?.rank || 0;
+        const cost = 2 + rank * 2;
+        document.getElementById(`rune-rank-${rn.id}`).textContent = `Rang ${rank}`;
+        document.getElementById(`rune-action-${rn.id}`).textContent = rank === 0 ? 'Schmieden' : 'Aufwerten';
+        document.getElementById(`rune-cost-${rn.id}`).textContent = `${cost} RS`;
+        document.getElementById(`buy-rune-${rn.id}`).disabled = (state.runeShards || 0) < cost;
+      }
+
+      // 4 Runen-Sockel
+      const sockContainer = document.getElementById('rune-sockets-list');
+      sockContainer.innerHTML = state.runeSockets.map((rId, idx) => {
+        const rn = RUNE_DEFS.find((r) => r.id === rId);
+        return `
+          <button
+            type="button"
+            data-socket-idx="${idx}"
+            class="p-2.5 rounded-xl border text-left transition cursor-pointer ${
+              rn
+                ? 'bg-teal-950/40 border-teal-400/40 text-teal-100 hover:bg-teal-900/40'
+                : 'bg-slate-900/70 border-dashed border-slate-700 text-slate-400 hover:border-slate-500'
+            }"
+          >
+            <div class="text-[10px] uppercase text-slate-400">Sockel ${idx + 1}</div>
+            <div class="text-xs font-bold mt-0.5">${rn ? `${rn.symbol} ${rn.name} (1,5x)` : 'Klicken zum Belegen'}</div>
+          </button>
+        `;
+      }).join('');
+
+      const activeWords = getActiveRuneWords(state);
+      const activeWordIds = new Set(activeWords.map((w) => w.id));
+      document.getElementById('rune-words-list').innerHTML = RUNE_WORD_DEFS.map((rw) => {
+        const active = activeWordIds.has(rw.id);
+        const names = rw.runes.map((id) => RUNE_DEFS.find((r) => r.id === id)?.name || id).join(' + ');
+        return `
+          <div class="p-2.5 rounded-xl border ${
+            active ? 'bg-cyan-950/35 border-cyan-400/40 text-cyan-100' : 'bg-slate-900/60 border-slate-800 text-slate-400'
+          }">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-xs">${rw.name}</span>
+              <span class="text-[10px] font-mono">${active ? 'AKTIV ✓' : names}</span>
+            </div>
+            <div class="text-[11px] opacity-85 mt-0.5">${rw.desc}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAutomation() {
+      for (const a of AUTOMATION_DEFS) {
+        const unlocked = a.unlocked(state);
+        const enabled = Boolean(state.automationEnabled?.[a.id]);
+        const lockBadge = document.getElementById(`auto-lock-${a.id}`);
+        const btn = document.getElementById(`auto-toggle-${a.id}`);
+
+        if (!unlocked) {
+          lockBadge.textContent = 'Gesperrt';
+          lockBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
+          btn.textContent = 'Noch nicht freigeschaltet';
+          btn.disabled = true;
+          btn.className = 'w-full py-2 px-3 rounded-xl bg-slate-800 text-slate-500 text-xs font-bold cursor-not-allowed';
+        } else {
+          lockBadge.textContent = 'Freigeschaltet';
+          lockBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+          btn.textContent = enabled ? 'Aktiv (AN)' : 'Inaktiv (AUS)';
+          btn.disabled = false;
+          btn.className = `w-full py-2 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+            enabled
+              ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+              : 'bg-slate-700 hover:bg-slate-600 text-slate-200'
+          }`;
+        }
+      }
+    }
+
+    function renderShopButtonsState() {
+      document.querySelectorAll('.buy-mult-btn').forEach((btn) => {
+        const active = btn.dataset.buyMult === state.buyMultiplier;
+        btn.className = `buy-mult-btn px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+          active ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+        }`;
+      });
+
+      document.querySelectorAll('.res-branch-btn').forEach((btn) => {
+        const active = btn.dataset.resBranch === state.activeResearchBranch;
+        btn.className = `res-branch-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+          active ? 'bg-cyan-600 text-white' : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+        }`;
+      });
+
+      for (const g of GENERATOR_DEFS) {
+        const owned = state.generators[g.id] || 0;
+        const unitSps = getGeneratorIndividualSps(g, state);
+        const totalSps = unitSps * owned;
+        const info = getBulkPurchaseInfo(g.baseCost, g.costScale, owned, state.stardust, state.buyMultiplier);
+
+        document.getElementById(`gen-count-${g.id}`).textContent = `${owned}x`;
+        document.getElementById(`gen-unit-sps-${g.id}`).textContent = `+${formatNumber(unitSps, 1)}`;
+        document.getElementById(`gen-total-sps-${g.id}`).textContent = `+${formatNumber(totalSps, 1)}`;
+
+        const nextMs = UNIT_MILESTONES.find((m) => owned < m);
+        document.getElementById(`gen-ms-label-${g.id}`).textContent = nextMs
+          ? `Nächster Meilenstein: ${nextMs}x (+20%)`
+          : 'Alle Stückzahl-Meilensteine erreicht!';
+        document.getElementById(`gen-ms-mult-${g.id}`).textContent = `${getUnitMilestoneMultiplier(owned).toFixed(2).replace('.', ',')}x`;
+
+        const buyBtn = document.getElementById(`buy-gen-${g.id}`);
+        const buyLabel = document.getElementById(`gen-buy-label-${g.id}`);
+        const costLabel = document.getElementById(`gen-cost-${g.id}`);
+
+        buyLabel.textContent = state.buyMultiplier === 'max' && info.isMaxZero ? 'Kaufen (1x)' : `Kaufen (${info.count}x)`;
+        costLabel.textContent = `${formatNumber(info.totalCost)} SD`;
+        buyBtn.disabled = state.stardust < info.totalCost;
+      }
+
+      document.getElementById('synthesize-energy-btn').disabled =
+        state.stardust < Math.floor(250 * Math.pow(1.45, state.energySynthesizedCount || 0));
+
+      for (const u of CLICK_UPGRADE_DEFS) {
+        const lvl = state.clickUpgrades[u.id] || 0;
+        const cost = Math.floor(u.baseCost * Math.pow(u.costScale, lvl));
+        document.getElementById(`click-lvl-${u.id}`).textContent = `Lv. ${lvl}`;
+        document.getElementById(`click-cost-${u.id}`).textContent = `${formatNumber(cost)} SD`;
+        document.getElementById(`buy-click-${u.id}`).disabled = state.stardust < cost;
+      }
+
+      for (const sy of SYNERGY_DEFS) {
+        const btn = document.getElementById(`buy-syn-${sy.id}`);
+        const reqEl = document.getElementById(`syn-req-${sy.id}`);
+        const reqMet = sy.check(state);
+        const bought = Boolean(state.synergies[sy.id]);
+
+        if (sy.id === 'syn_probe_harvester') reqEl.textContent = `Voraussetzung: 5 Staubsammler (${state.generators.dust_harvester || 0}/5)`;
+        else if (sy.id === 'syn_nebula_mag') reqEl.textContent = `Voraussetzung: 3 Nebel-Destillatoren (${state.generators.nebula_distiller || 0}/3)`;
+        else if (sy.id === 'syn_dyson_pulsar') reqEl.textContent = `Voraussetzung: 2 Dyson-Knoten (${state.generators.dyson_node || 0}/2)`;
+        else if (sy.id === 'syn_monolith_loom') reqEl.textContent = `Voraussetzung: 2 Leere-Monolithen (${state.generators.void_monolith || 0}/2)`;
+
+        if (bought) {
+          btn.textContent = 'Aktiv ✓';
+          btn.disabled = true;
+        } else {
+          btn.textContent = `${formatNumber(sy.cost)} SD`;
+          btn.disabled = !reqMet || state.stardust < sy.cost;
+        }
+      }
+
+      for (const r of RESEARCH_DEFS) {
+        const card = document.getElementById(`res-card-${r.id}`);
+        const visible = state.activeResearchBranch === 'all' || r.branch === state.activeResearchBranch;
+        card.classList.toggle('hidden', !visible);
+
+        const lvl = state.research[r.id] || 0;
+        const btn = document.getElementById(`buy-res-${r.id}`);
+        const costEl = document.getElementById(`res-cost-${r.id}`);
+        document.getElementById(`res-lvl-${r.id}`).textContent = `${lvl} / ${r.maxLevel}`;
+
+        if (lvl >= r.maxLevel) {
+          costEl.textContent = 'Max ✓';
+          btn.disabled = true;
+        } else {
+          const cost = Math.floor(r.baseCost * Math.pow(r.costScale, lvl));
+          costEl.textContent = `${formatNumber(cost)} SD`;
+          btn.disabled = state.stardust < cost;
+        }
+      }
+
+      for (const ru of REBIRTH_UPGRADE_DEFS) {
+        const lvl = state.rebirthUpgrades[ru.id] || 0;
+        const btn = document.getElementById(`buy-rb-up-${ru.id}`);
+        document.getElementById(`rb-up-lvl-${ru.id}`).textContent = `${lvl}/${ru.maxLevel}`;
+        if (lvl >= ru.maxLevel) {
+          btn.textContent = 'Max ✓';
+          btn.disabled = true;
+        } else {
+          btn.textContent = `${ru.cost} RF`;
+          btn.disabled = (state.rebirthSparks || 0) < ru.cost;
+        }
+      }
+
+      for (const d of DM_UPGRADE_DEFS) {
+        const lvl = state.dmUpgrades[d.id] || 0;
+        const btn = document.getElementById(`buy-dm-${d.id}`);
+        const costEl = document.getElementById(`dm-cost-${d.id}`);
+        document.getElementById(`dm-lvl-${d.id}`).textContent = `${lvl}/${d.maxLevel}`;
+        if (lvl >= d.maxLevel) {
+          costEl.textContent = 'Max ✓';
+          btn.disabled = true;
+        } else {
+          const cost = d.cost + lvl;
+          costEl.textContent = `${cost} DM`;
+          btn.disabled = (state.darkMatter || 0) < cost;
+        }
+      }
+
+      for (const e of EVO_UPGRADE_DEFS) {
+        const lvl = state.evoUpgrades[e.id] || 0;
+        const btn = document.getElementById(`buy-evo-${e.id}`);
+        const costEl = document.getElementById(`evo-cost-${e.id}`);
+        document.getElementById(`evo-lvl-${e.id}`).textContent = `${lvl}/${e.maxLevel}`;
+        if (lvl >= e.maxLevel) {
+          costEl.textContent = 'Max ✓';
+          btn.disabled = true;
+        } else {
+          const cost = e.cost + lvl;
+          costEl.textContent = `${cost} DNA`;
+          btn.disabled = (state.evolutionDna || 0) < cost;
+        }
+      }
+
+      const activeSec = getActiveSector(state);
+      document.getElementById('active-sector-badge').textContent = `Aktiv: ${activeSec.name}`;
+      for (const s of SECTOR_DEFS) {
+        const unlocked = state.unlockedSectors.includes(s.id);
+        const isCurrent = state.activeSector === s.id;
+        const statusEl = document.getElementById(`sector-status-${s.id}`);
+        const btn = document.getElementById(`sector-btn-${s.id}`);
+
+        if (isCurrent) {
+          statusEl.textContent = 'Aktiver Sektor';
+          statusEl.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/40';
+          btn.textContent = 'Bereits aktiv';
+          btn.disabled = true;
+          btn.className = 'w-full py-2 px-3 rounded-xl bg-slate-800 text-slate-400 text-xs font-semibold cursor-default';
+        } else if (unlocked) {
+          statusEl.textContent = 'Erschlossen';
+          statusEl.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30';
+          btn.textContent = 'Sektor aktivieren';
+          btn.disabled = false;
+          btn.className = 'w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer';
+        } else {
+          statusEl.textContent = 'Unerforscht';
+          statusEl.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+          btn.textContent = `Erschließen (${formatNumber(s.unlockCost)} SD)`;
+          btn.disabled = state.stardust < s.unlockCost;
+          btn.className = 'w-full py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed';
+        }
+      }
+    }
+
+    function renderMilestonesAndChronicle() {
+      const container = document.getElementById('milestones-list');
+      let doneCount = 0;
+
+      container.innerHTML = MILESTONE_DEFS.map((m) => {
+        const done = m.check(state);
+        if (done) {
+          doneCount += 1;
+          unlockedMilestoneIds.add(m.id);
+        }
+        return `
+          <div class="p-3 rounded-xl border text-xs flex items-start justify-between gap-2 ${
+            done
+              ? 'bg-emerald-950/35 border-emerald-500/35 text-emerald-100'
+              : 'bg-slate-900/65 border-slate-800 text-slate-400'
+          }">
+            <div>
+              <div class="font-bold ${done ? 'text-emerald-300' : 'text-slate-200'}">${m.title}</div>
+              <div class="text-[11px] opacity-85 mt-0.5">${m.desc}</div>
+              <div class="text-[10px] font-semibold text-cyan-300 mt-1">Bonus: ${m.rewardText}</div>
+            </div>
+            <span class="text-base shrink-0">${done ? '🏆' : '○'}</span>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('milestones-progress-label').textContent = `${doneCount} / ${MILESTONE_DEFS.length}`;
+
+      const chronEl = document.getElementById('chronicle-list');
+      chronEl.innerHTML = (state.chronicle || []).map(
+        (entry) => `
+          <div class="p-2.5 rounded-xl bg-slate-900/75 border border-slate-800/90 flex items-start justify-between gap-2">
+            <span class="text-slate-200">${entry.text}</span>
+            <span class="text-[10px] font-mono text-slate-400 shrink-0">${entry.time}</span>
+          </div>
+        `
+      ).join('');
+    }
+
+    function renderSettingsControls() {
+      document.body.classList.toggle('reduce-motion', !state.effectsEnabled);
+      document.getElementById('toggle-notation-btn').textContent =
+        state.notation === 'words' ? 'Wortskala' : 'Wissenschaftlich';
+      document.getElementById('toggle-effects-btn').textContent =
+        state.effectsEnabled ? 'Aktiviert' : 'Reduziert';
+      document.getElementById('settings-sound-btn').textContent =
+        state.soundEnabled ? 'Ton An' : 'Ton Aus';
+      document.getElementById('sound-icon').textContent =
+        state.soundEnabled ? '🔊' : '🔇';
+    }
+
+    function renderAll() {
+      renderSettingsControls();
+      renderDynamicNumbers();
+      renderShopButtonsState();
+      renderRelicsAndRunes();
+      renderAutomation();
+      renderMilestonesAndChronicle();
+    }
+
+    function runAutomationTick() {
+      if (!state.automationEnabled) return;
+
+      if (state.automationEnabled.auto_pulse && state.pulseCooldownRemaining <= 0) {
+        activateCosmicPulse(true);
+      }
+
+      if (state.automationEnabled.auto_anomaly && state.anomalyActive) {
+        claimAnomaly(true);
+      }
+
+      if (state.automationEnabled.auto_ke) {
+        const keCost = Math.floor(250 * Math.pow(1.45, state.energySynthesizedCount || 0));
+        if (state.stardust >= keCost * 4) {
+          synthesizeEnergy(true);
+        }
+      }
+
+      if (state.automationEnabled.auto_gen) {
+        let bestId = null;
+        let bestCost = Infinity;
+        for (const g of GENERATOR_DEFS) {
+          const owned = state.generators[g.id] || 0;
+          const cost = Math.floor(g.baseCost * Math.pow(g.costScale, owned));
+          if (state.stardust >= cost && cost < bestCost) {
+            bestCost = cost;
+            bestId = g.id;
+          }
+        }
+        if (bestId) {
+          state.stardust -= bestCost;
+          state.generators[bestId] = (state.generators[bestId] || 0) + 1;
+        }
+      }
+
+      if (state.automationEnabled.auto_rebirth) {
+        const pendingRb = computePendingRebirthSparks(state);
+        if (pendingRb >= 5) {
+          triggerRebirth(true);
+        }
+      }
+    }
+
+    function setupSettingsAndSave() {
+      const exportBtn = document.getElementById('export-save-btn');
+      const importBtn = document.getElementById('import-save-btn');
+      const resetBtn = document.getElementById('hard-reset-btn');
+      const textarea = document.getElementById('save-code-textarea');
+      const feedback = document.getElementById('save-modal-feedback');
+
+      exportBtn.addEventListener('click', () => {
+        const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+        textarea.value = encoded;
+        textarea.select();
+        try {
+          document.execCommand('copy');
+          feedback.className = 'text-xs mt-2 min-h-[1.1rem] text-emerald-300';
+          feedback.textContent = 'Export-Code in die Zwischenablage kopiert!';
+        } catch (_) {
+          feedback.className = 'text-xs mt-2 min-h-[1.1rem] text-cyan-300';
+          feedback.textContent = 'Export-Code erzeugt — bitte kopieren.';
+        }
+      });
+
+      importBtn.addEventListener('click', () => {
+        const rawText = textarea.value.trim();
+        if (!rawText) {
+          feedback.className = 'text-xs mt-2 min-h-[1.1rem] text-amber-300';
+          feedback.textContent = 'Bitte zuerst einen Spielstand-Code einfügen.';
+          return;
+        }
+        try {
+          const decoded = decodeURIComponent(escape(atob(rawText)));
+          const parsed = JSON.parse(decoded);
+          applyLoadedData(parsed);
+          unlockedMilestoneIds = new Set();
+          checkNewMilestones();
+          saveGame(true);
+          setActiveTab(state.activeTab || 'lab');
+          feedback.className = 'text-xs mt-2 min-h-[1.1rem] text-emerald-300';
+          feedback.textContent = 'Spielstand erfolgreich geladen!';
+        } catch (_) {
+          feedback.className = 'text-xs mt-2 min-h-[1.1rem] text-rose-300';
+          feedback.textContent = 'Ungültiger Spielstand-Code.';
+        }
+      });
+
+      let armedReset = false;
+      let resetTimer = null;
+      resetBtn.addEventListener('click', () => {
+        if (!armedReset) {
+          armedReset = true;
+          resetBtn.textContent = 'Wirklich löschen? (Nochmal klicken)';
+          feedback.className = 'text-xs mt-2 min-h-[1.1rem] text-amber-300';
+          feedback.textContent = 'Klicke erneut auf Komplett-Neustart, um allen Fortschritt unwiderruflich zu löschen.';
+          clearTimeout(resetTimer);
+          resetTimer = setTimeout(() => {
+            armedReset = false;
+            resetBtn.textContent = 'Komplett-Neustart';
+          }, 4000);
+          return;
+        }
+
+        armedReset = false;
+        resetBtn.textContent = 'Komplett-Neustart';
+        state = createInitialState();
+        unlockedMilestoneIds = new Set();
+        localStorage.removeItem(STORAGE_KEY);
+        textarea.value = '';
+        feedback.className = 'text-xs mt-2 min-h-[1.1rem] text-emerald-300';
+        feedback.textContent = 'Labor vollständig neu gestartet.';
+        setActiveTab('lab');
+        showToast('Komplett-Neustart durchgeführt.', 'info');
+      });
+
+      document.getElementById('toggle-notation-btn').addEventListener('click', () => {
+        state.notation = state.notation === 'words' ? 'scientific' : 'words';
+        renderAll();
+        saveGame(true);
+      });
+
+      document.getElementById('toggle-effects-btn').addEventListener('click', () => {
+        state.effectsEnabled = !state.effectsEnabled;
+        renderSettingsControls();
+        saveGame(true);
+      });
+
+      const toggleSound = () => {
+        state.soundEnabled = !state.soundEnabled;
+        renderSettingsControls();
+        saveGame(true);
+        showToast(state.soundEnabled ? 'Sound aktiviert.' : 'Sound stummgeschaltet.', 'info');
+      };
+      document.getElementById('sound-toggle-btn').addEventListener('click', toggleSound);
+      document.getElementById('settings-sound-btn').addEventListener('click', toggleSound);
+    }
+
+    function init() {
+      loadGameWithOfflineProgress();
+      buildStaticLists();
+      setupSettingsAndSave();
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+      });
+
+      document.querySelectorAll('.buy-mult-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.buyMultiplier = btn.dataset.buyMult;
+          renderShopButtonsState();
+          saveGame(true);
+        });
+      });
+
+      document.querySelectorAll('.res-branch-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.activeResearchBranch = btn.dataset.resBranch;
+          renderShopButtonsState();
+        });
+      });
+
+      document.getElementById('rune-sockets-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-socket-idx]');
+        if (btn) cycleRuneSocket(parseInt(btn.dataset.socketIdx, 10));
+      });
+
+      document.getElementById('collect-btn').addEventListener('click', handleManualCollect);
+      document.getElementById('claim-anomaly-btn').addEventListener('click', () => claimAnomaly(false));
+      document.getElementById('cosmic-pulse-btn').addEventListener('click', () => activateCosmicPulse(false));
+      document.getElementById('synthesize-energy-btn').addEventListener('click', () => synthesizeEnergy(false));
+      document.getElementById('forge-plasma-btn').addEventListener('click', forgePlasma);
+      document.getElementById('convert-ke-to-sd-btn').addEventListener('click', convertKeToSd);
+      document.getElementById('excavate-relic-btn').addEventListener('click', () => excavateOrUpgradeRelic(null));
+      document.getElementById('craft-shards-sd-btn').addEventListener('click', craftShardsFromSd);
+      document.getElementById('craft-shards-dm-btn').addEventListener('click', craftShardsFromDm);
+      document.getElementById('trigger-rebirth-btn').addEventListener('click', () => triggerRebirth(false));
+      document.getElementById('trigger-supernova-btn').addEventListener('click', triggerSupernova);
+      document.getElementById('trigger-evolution-btn').addEventListener('click', triggerEvolution);
+      document.getElementById('quick-save-btn').addEventListener('click', () => saveGame(false));
+      document.getElementById('dismiss-offline-btn').addEventListener('click', () => {
+        document.getElementById('offline-banner').classList.add('hidden');
+      });
+
+      setActiveTab(state.activeTab || 'lab');
+
+      setInterval(() => {
+        saveGame(true);
+      }, 5000);
+
+      setInterval(() => {
+        runAutomationTick();
+        checkNewMilestones();
+        renderMilestonesAndChronicle();
+      }, 1000);
+
+      let lastTime = performance.now();
+      function gameLoop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 1);
+        lastTime = now;
+
+        if (dt > 0) {
+          state.playtimeSec += dt;
+
+          // Anomalie-Timer
+          if (state.anomalyActive) {
+            state.anomalyRemaining = Math.max(0, state.anomalyRemaining - dt);
+            if (state.anomalyRemaining <= 0) {
+              state.anomalyActive = false;
+              const scannerLvl = state.research?.anomaly_scanner || 0;
+              const evoLordLvl = state.evoUpgrades?.evo_anomaly_lord || 0;
+              state.anomalySpawnTimer = Math.max(12, 32 - scannerLvl * 3 - evoLordLvl * 5);
+            }
+          } else {
+            state.anomalySpawnTimer = Math.max(0, state.anomalySpawnTimer - dt);
+            if (state.anomalySpawnTimer <= 0) {
+              state.anomalyActive = true;
+              state.anomalyRemaining = 16;
+            }
+          }
+
+          if (state.overdriveRemaining > 0) {
+            state.overdriveRemaining = Math.max(0, state.overdriveRemaining - dt);
+          } else if (state.resonance > 0) {
+            state.resonance = Math.max(0, state.resonance - dt * 3.5);
+          }
+
+          if (state.pulseActiveRemaining > 0) {
+            state.pulseActiveRemaining = Math.max(0, state.pulseActiveRemaining - dt);
+          }
+          if (state.pulseCooldownRemaining > 0) {
+            state.pulseCooldownRemaining = Math.max(0, state.pulseCooldownRemaining - dt);
+          }
+
+          const sps = computeSPS(state);
+          if (sps > 0) {
+            const producedSd = sps * dt;
+            state.stardust += producedSd;
+            state.runStardust += producedSd;
+            state.totalStardust += producedSd;
+          }
+
+          const keps = computeKePerSec(state);
+          if (keps > 0) {
+            state.energy += keps * dt;
+          }
+        }
+
+        renderDynamicNumbers();
+        renderShopButtonsState();
+        requestAnimationFrame(gameLoop);
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
