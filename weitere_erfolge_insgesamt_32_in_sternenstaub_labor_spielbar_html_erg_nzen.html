@@ -1,0 +1,1886 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sternenstaub-Labor — Spielbares Incremental Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background:
+        radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.16), transparent 42%),
+        radial-gradient(circle at 85% 20%, rgba(236, 72, 153, 0.12), transparent 45%),
+        radial-gradient(circle at 50% 85%, rgba(14, 165, 233, 0.12), transparent 50%),
+        #050816;
+      color: #f1f5f9;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 9999px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.55);
+      border-radius: 9999px;
+    }
+
+    @keyframes floatUp {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(0.95);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -64px) scale(1.08);
+      }
+    }
+
+    .floating-gain {
+      position: absolute;
+      pointer-events: none;
+      animation: floatUp 0.85s ease-out forwards;
+      z-index: 30;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  <!-- Toast-Benachrichtigungen -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3 sm:px-0"></div>
+
+  <!-- Top Header & Haupt-Währungsleiste -->
+  <header class="sticky top-0 z-40 glass-panel border-b border-slate-800/90">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-lg shadow-lg shadow-indigo-500/25">
+            ✦
+          </div>
+          <div>
+            <h1 class="font-display text-base sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+              <span>Sternenstaub-Labor</span>
+              <span id="active-world-pill" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                Welt 1: Staub-Wiege
+              </span>
+            </h1>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs font-mono">
+          <span class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-cyan-200">
+            SD: <strong id="hud-stardust">0</strong>
+          </span>
+          <span class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-emerald-300">
+            <strong id="hud-sps">0/s</strong>
+          </span>
+          <span class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-teal-300">
+            <strong id="hud-shards">0 RS</strong>
+          </span>
+          <span class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-amber-300 hidden sm:inline-block">
+            <strong id="hud-rf">0 RF</strong>
+          </span>
+          <span class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-purple-300 hidden md:inline-block">
+            <strong id="hud-dm">0 PP • 0 DM</strong>
+          </span>
+          <span class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-pink-300 hidden lg:inline-block">
+            <strong id="hud-evo-dk">0 DNA • 0 DK</strong>
+          </span>
+        </div>
+      </div>
+
+      <!-- Exotik- & Tiefen-Währungsleiste (QF, NE, CK, SK, AM, QK, SE, TK, OK) -->
+      <div id="exotic-currency-bar" class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono"></div>
+
+      <!-- Tab-Navigation -->
+      <nav class="flex items-center gap-1.5 overflow-x-auto custom-scroll pb-0.5" aria-label="Spielbereiche">
+        <button type="button" data-tab="lab" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer bg-indigo-600 text-white shadow">
+          ⚛️ Labor &amp; Generatoren
+        </button>
+        <button type="button" data-tab="exotic" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-700/80">
+          💠 Exotik &amp; Tiefen
+        </button>
+        <button type="button" data-tab="summon" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-700/80">
+          🎲 Runen-Ziehung
+        </button>
+        <button type="button" data-tab="worlds" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-700/80">
+          🌍 Welten (12)
+        </button>
+        <button type="button" data-tab="prestige" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-700/80">
+          🔥 Rebirth, Prestige, Evo &amp; DK
+        </button>
+        <button type="button" data-tab="stats" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-700/80">
+          📊 Statistik, Rangliste &amp; Save
+        </button>
+        <button type="button" data-tab="achievements" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer bg-slate-800/80 text-slate-300 hover:bg-slate-700/80">
+          🏅 Erfolge
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app-main" class="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-6">
+    <!-- TAB 1: LABOR & GENERATOREN -->
+    <section id="tab-lab" class="tab-panel space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Linke Spalte: Klick-Kern, Quantenriss & Klick-Upgrades -->
+        <div class="lg:col-span-5 space-y-5">
+          <div class="glass-panel rounded-2xl p-5 flex flex-col items-center text-center relative border border-indigo-400/25">
+            <div class="w-full flex items-center justify-between text-xs text-slate-400 mb-3">
+              <span>Sternenkern</span>
+              <span id="click-power-label" class="font-mono text-cyan-300 font-semibold">+1 SD / Klick</span>
+            </div>
+
+            <div class="relative my-2 flex items-center justify-center">
+              <div id="floating-numbers-layer" class="absolute inset-0 pointer-events-none"></div>
+              <button
+                id="stardust-core-btn"
+                type="button"
+                class="w-36 h-36 sm:w-44 sm:h-44 rounded-full bg-gradient-to-br from-indigo-500 via-purple-600 to-pink-500 hover:scale-[1.03] active:scale-95 transition-transform duration-100 shadow-2xl shadow-indigo-500/35 border-4 border-white/20 flex flex-col items-center justify-center cursor-pointer select-none"
+              >
+                <span class="text-4xl sm:text-5xl mb-1">✦</span>
+                <span class="font-display font-bold text-sm sm:text-base text-white">STAUB ERNTEN</span>
+                <span id="core-btn-gain" class="font-mono text-xs text-cyan-100 mt-0.5">+1 SD</span>
+              </button>
+            </div>
+
+            <!-- Autoklickerschutz-Anzeige -->
+            <div id="anticlicker-status" class="w-full mt-2 px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
+              <span>🛡️ Klick-Schutz aktiv (Limit: 26 Klicks/s)</span>
+              <span id="anticlicker-cps-label" class="font-mono text-emerald-300">0 Klicks/s</span>
+            </div>
+
+            <!-- Begrenzter Quantenriss (läuft maximal 25s, kein endloses Laufen) -->
+            <div class="w-full mt-3 pt-3 border-t border-slate-800/80 text-left space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-fuchsia-300">🌀 Quantenriss (Zeitlich begrenzt)</span>
+                <span id="rift-timer-badge" class="font-mono text-slate-400">Max. 25s</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+                <div id="rift-progress-bar" class="h-full w-0 bg-gradient-to-r from-fuchsia-500 to-cyan-400 transition-all duration-100"></div>
+              </div>
+              <button
+                id="start-rift-btn"
+                type="button"
+                class="w-full py-2 px-3 rounded-xl bg-fuchsia-600/85 hover:bg-fuchsia-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold transition cursor-pointer disabled:cursor-not-allowed"
+              >
+                Quantenriss öffnen (25s Boost)
+              </button>
+            </div>
+          </div>
+
+          <!-- Klick- & Kern-Upgrades -->
+          <div class="glass-panel rounded-2xl p-5 space-y-3">
+            <h2 class="font-display text-base font-bold text-white">⚡ Kern- &amp; Klick-Upgrades</h2>
+            <div id="click-upgrades-list" class="space-y-2.5 max-h-[28rem] overflow-y-auto custom-scroll pr-1"></div>
+          </div>
+        </div>
+
+        <!-- Rechte Spalte: 20 Generatoren mit Kaufmultiplikator -->
+        <div class="lg:col-span-7 glass-panel rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-display text-lg font-bold text-white">🏭 Kosmische Generatoren (20 Stufen)</h2>
+              <p class="text-xs text-slate-400">Erzeugen dauerhaft Sternenstaub pro Sekunde (SD/s).</p>
+            </div>
+            <div id="buy-multiplier-bar" class="flex items-center gap-1">
+              <button type="button" data-mult="1" class="mult-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-indigo-600 text-white cursor-pointer">1x</button>
+              <button type="button" data-mult="10" class="mult-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">10x</button>
+              <button type="button" data-mult="max" class="mult-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer">Max</button>
+            </div>
+          </div>
+          <div id="generators-list" class="space-y-2.5 max-h-[54rem] overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: EXOTIK & TIEFEN-WÄHRUNGEN (QF, NE, CK, SK, AM, QK, SE, TK, OK) -->
+    <section id="tab-exotic" class="tab-panel hidden space-y-5">
+      <div class="glass-panel rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 border border-cyan-400/25">
+        <div>
+          <h2 class="font-display text-xl font-bold text-white">💠 Exotik- &amp; Tiefen-Synthese</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            Synthetisiere <strong class="text-cyan-300">QF, NE, CK, SK</strong> sowie Tiefen-Währungen <strong class="text-amber-300">AM, QK, SE, TK, OK</strong> aus deinem gesamten Sternenstaub und kaufe mächtige Multiplikatoren.
+          </p>
+        </div>
+        <button
+          id="synthesize-exotic-btn"
+          type="button"
+          class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white text-xs sm:text-sm font-bold shadow-lg cursor-pointer"
+        >
+          ✨ Alle verfügbaren Exotik-Währungen synthetisieren
+        </button>
+      </div>
+
+      <div id="exotic-synthesis-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+
+      <div class="glass-panel rounded-2xl p-5 space-y-3">
+        <h3 class="font-display text-base font-bold text-white">🔬 Exotik- &amp; Tiefen-Upgrades</h3>
+        <div id="exotic-upgrades-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ZWEITES RUNEN-SYSTEM (RUNEN ZIEHEN) -->
+    <section id="tab-summon" class="tab-panel hidden space-y-5">
+      <div class="glass-panel rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 border border-amber-400/30">
+        <div>
+          <h2 class="font-display text-xl font-bold text-white">🎲 Kosmische Runen-Ziehung (9 Seltenheiten)</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            <strong class="text-cyan-300">Gleiche Runen</strong> addieren ihre Boosts, <strong class="text-pink-300">verschiedene Runen</strong> multiplizieren sie! Kosten steigen je nach aktiver Welt.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <span id="summon-shards-badge" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-teal-400/35 text-teal-200">0 RS</span>
+          <span id="summon-world-mult-badge" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-indigo-400/35 text-indigo-200">1,00x Welt-Kosten</span>
+          <span id="summon-auto-ratio-badge" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-pink-400/35 text-pink-200">Aktiv 1x / Auto aus</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-5 space-y-5">
+          <div class="glass-panel rounded-2xl p-5 space-y-3 border border-cyan-400/25">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-cyan-300">Zieh-Steuerung</span>
+              <span id="summon-cd-badge" class="font-mono text-emerald-300">Bereit</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+              <div id="summon-cd-bar" class="h-full w-full bg-gradient-to-r from-cyan-400 to-amber-300 transition-all duration-100"></div>
+            </div>
+            <button
+              id="manual-summon-runes-btn"
+              type="button"
+              class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white font-display font-bold text-sm flex items-center justify-between cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span id="manual-summon-label">🎲 1x Rune ziehen</span>
+              <span id="manual-summon-cost" class="font-mono text-xs">4 RS</span>
+            </button>
+
+            <div class="pt-3 border-t border-slate-800 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <div class="font-semibold text-amber-200">🤖 Auto-Ziehen (Gedrosselter Bruchteil)</div>
+                <div id="summon-auto-desc" class="text-[11px] text-slate-400 mt-0.5">Noch nicht freigeschaltet.</div>
+              </div>
+              <button
+                id="toggle-auto-summon-btn"
+                type="button"
+                class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 cursor-pointer shrink-0"
+              >
+                AUS
+              </button>
+            </div>
+          </div>
+
+          <div class="glass-panel rounded-2xl p-5 space-y-2.5">
+            <h3 class="font-display text-sm font-bold text-white">🧮 Kombinations-Multiplikator</h3>
+            <div id="summon-synergy-summary" class="p-3 rounded-xl bg-indigo-950/50 border border-indigo-400/30 text-xs font-mono text-indigo-200">
+              1,00x SD/s • 1,00x Klick • 1,00x Exotik
+            </div>
+            <h4 class="font-display text-xs font-bold text-slate-300 pt-2">✨ Letzte Ziehungen</h4>
+            <div id="summon-recent-list" class="space-y-1.5 max-h-52 overflow-y-auto custom-scroll pr-1 text-xs"></div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 space-y-5">
+          <div class="glass-panel rounded-2xl p-5 space-y-3">
+            <h3 class="font-display text-base font-bold text-white">⬆️ Zieh-Upgrades (Anzahl, Cooldown &amp; Auto-Ziehen)</h3>
+            <div id="summon-upgrades-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+          </div>
+
+          <div class="glass-panel rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-display text-base font-bold text-white">🌌 Runen-Sammlung</h3>
+              <span id="summon-unique-badge" class="text-xs font-mono text-amber-300">0 / 16 Typen</span>
+            </div>
+            <div id="summon-pool-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[34rem] overflow-y-auto custom-scroll pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: WELTEN (12 DEUTLICH SCHWERERE WELTEN) -->
+    <section id="tab-worlds" class="tab-panel hidden space-y-5">
+      <div class="glass-panel rounded-2xl p-5 border border-indigo-400/25">
+        <h2 class="font-display text-xl font-bold text-white">🌍 Kosmische Welten (12 Stufen — Hohe Hürden)</h2>
+        <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+          Jede neue Welt erfordert deutlich mehr Gesamt-Sternenstaub und Prestige-Punkte, bietet dafür aber starke Produktions- und Exotik-Multiplikatoren.
+        </p>
+      </div>
+      <div id="worlds-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- TAB 5: REBIRTH, PRESTIGE, EVOLUTION & DIMENSIONALE KONVERGENZ -->
+    <section id="tab-prestige" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="glass-panel rounded-2xl p-5 border border-amber-400/30 flex flex-col justify-between gap-3">
+          <div>
+            <h3 class="font-display text-base font-bold text-amber-300">🔥 1. Rebirth</h3>
+            <p class="text-xs text-slate-400 mt-1">Setzt Labor &amp; Generatoren zurück und gewährt Rebirth-Funken (RF).</p>
+            <div id="rebirth-preview" class="mt-3 text-xs font-mono text-amber-200">+0 RF verfügbar (ab 10.000 Gesamt-SD)</div>
+          </div>
+          <button id="trigger-rebirth-btn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed">
+            Rebirth durchführen
+          </button>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5 border border-purple-400/30 flex flex-col justify-between gap-3">
+          <div>
+            <h3 class="font-display text-base font-bold text-purple-300">💥 2. Supernova-Prestige</h3>
+            <p class="text-xs text-slate-400 mt-1">Gewährt Prestige-Punkte (PP) und Dunkle Materie (DM).</p>
+            <div id="prestige-preview" class="mt-3 text-xs font-mono text-purple-200">+0 PP / +0 DM (ab 100.000 Gesamt-SD)</div>
+          </div>
+          <button id="trigger-prestige-btn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed">
+            Prestige durchführen
+          </button>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5 border border-emerald-400/30 flex flex-col justify-between gap-3">
+          <div>
+            <h3 class="font-display text-base font-bold text-emerald-300">🧬 3. Kosmische Evolution</h3>
+            <p class="text-xs text-slate-400 mt-1">Gewährt Evolutions-DNA (DNA) für tiefgreifende Mutationen.</p>
+            <div id="evo-preview" class="mt-3 text-xs font-mono text-emerald-200">+0 DNA (ab 1.000.000 Gesamt-SD)</div>
+          </div>
+          <button id="trigger-evo-btn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed">
+            Evolution auslösen
+          </button>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5 border border-pink-400/30 flex flex-col justify-between gap-3">
+          <div>
+            <h3 class="font-display text-base font-bold text-pink-300">🌀 4. Dimensionale Konvergenz</h3>
+            <p class="text-xs text-slate-400 mt-1">Gewährt Konvergenz-Kerne (DK) für maximale Endspiel-Skalierung.</p>
+            <div id="dk-preview" class="mt-3 text-xs font-mono text-pink-200">+0 DK (ab 10.000.000 Gesamt-SD)</div>
+          </div>
+          <button id="trigger-dk-btn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-pink-600 hover:bg-pink-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed">
+            Konvergenz starten
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="glass-panel rounded-2xl p-5 space-y-3">
+          <h3 class="font-display text-base font-bold text-amber-300">🔥 Rebirth-Upgrades (RF)</h3>
+          <div id="rebirth-upgrades-list" class="space-y-2.5"></div>
+        </div>
+        <div class="glass-panel rounded-2xl p-5 space-y-3">
+          <h3 class="font-display text-base font-bold text-purple-300">💥 Prestige-Upgrades (PP)</h3>
+          <div id="prestige-upgrades-list" class="space-y-2.5"></div>
+        </div>
+        <div class="glass-panel rounded-2xl p-5 space-y-3">
+          <h3 class="font-display text-base font-bold text-emerald-300">🧬 Evolutions-Upgrades (DNA)</h3>
+          <div id="evo-upgrades-list" class="space-y-2.5"></div>
+        </div>
+        <div class="glass-panel rounded-2xl p-5 space-y-3">
+          <h3 class="font-display text-base font-bold text-pink-300">🌀 Konvergenz-Upgrades (DK)</h3>
+          <div id="dk-upgrades-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: STATISTIK, RANGLISTE & SAVE -->
+    <section id="tab-stats" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="glass-panel rounded-2xl p-5 space-y-3">
+          <h2 class="font-display text-lg font-bold text-white">📊 Detaillierte Labor-Statistiken</h2>
+          <div id="stats-grid" class="grid grid-cols-2 gap-2.5 text-xs font-mono"></div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5 space-y-3">
+          <h2 class="font-display text-lg font-bold text-white">💾 Spielstand Export / Import / Reset</h2>
+          <p class="text-xs text-slate-400">Dein Fortschritt wird automatisch im Browser gespeichert. Du kannst ihn hier sichern oder zurücksetzen.</p>
+          <textarea id="save-code-area" rows="3" placeholder="Save-Code hier einfügen oder exportieren..." class="w-full rounded-xl bg-slate-950/90 border border-slate-700 p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-400"></textarea>
+          <div class="flex flex-wrap gap-2">
+            <button id="export-save-btn" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer">Exportieren &amp; Kopieren</button>
+            <button id="import-save-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">Importieren</button>
+            <button id="hard-reset-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer">Hard-Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-panel rounded-2xl p-5 border border-amber-400/25 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display text-lg font-bold text-white">🏆 Kosmische Rangliste</h2>
+            <p class="text-xs text-slate-400">Vergleich deines Fortschritts mit rivalisierenden Forschungsstationen.</p>
+          </div>
+          <span id="leaderboard-player-rank" class="px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-400/35 font-mono text-xs text-amber-200">
+            Dein Rang: #?
+          </span>
+        </div>
+        <div id="leaderboard-list" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- TAB 7: ERFOLGE -->
+    <section id="tab-achievements" class="tab-panel hidden space-y-5">
+      <div class="glass-panel rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 border border-emerald-400/30">
+        <div>
+          <h2 class="font-display text-xl font-bold text-white">🏅 Labor-Erfolge</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            Jeder freigeschaltete Erfolg erhöht dauerhaft deinen Sternenstaub-Ertrag und deine Klick-Stärke um +6%.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <span id="achievements-progress-badge" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200">0 / 32</span>
+          <span id="achievements-bonus-badge" class="px-3 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-400/35 text-indigo-200">1,00x Boost</span>
+        </div>
+      </div>
+      <div id="achievements-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const SAVE_KEY = 'sternenstaub_labor_spielbar_v3';
+      const MAX_RIFT_DURATION_SEC = 25;
+      const INITIAL_STARDUST = 40;
+
+      const GENERATORS = [
+        { id: 'g1', name: 'Staub-Kollektor', icon: '✨', baseCost: 15, scale: 1.15, baseSps: 1 },
+        { id: 'g2', name: 'Photonen-Spiegel', icon: '🪞', baseCost: 110, scale: 1.16, baseSps: 6 },
+        { id: 'g3', name: 'Nebel-Kondensator', icon: '🌫️', baseCost: 750, scale: 1.17, baseSps: 34 },
+        { id: 'g4', name: 'Plasma-Turbinen', icon: '🔥', baseCost: 4800, scale: 1.18, baseSps: 185 },
+        { id: 'g5', name: 'Gravitations-Linse', icon: '🔭', baseCost: 28000, scale: 1.19, baseSps: 920 },
+        { id: 'g6', name: 'Magnetar-Spule', icon: '🧲', baseCost: 165000, scale: 1.20, baseSps: 4600 },
+        { id: 'g7', name: 'Pulsar-Relais', icon: '📡', baseCost: 980000, scale: 1.21, baseSps: 23000 },
+        { id: 'g8', name: 'Dunkle-Materie-Pumpe', icon: '🕳️', baseCost: 6200000, scale: 1.22, baseSps: 115000 },
+        { id: 'g9', name: 'Quanten-Webstuhl', icon: '🕸️', baseCost: 42000000, scale: 1.23, baseSps: 590000 },
+        { id: 'g10', name: 'Hyperraum-Schmelze', icon: '🌋', baseCost: 290000000, scale: 1.24, baseSps: 3100000 }
+      ];
+
+      const CLICK_UPGRADES = [
+        { id: 'c1', name: 'Fokus-Linse', icon: '🔍', baseCost: 35, scale: 1.85, clickAdd: 2, desc: '+2 Basis-Klick pro Stufe' },
+        { id: 'c2', name: 'Resonanz-Hammer', icon: '🔨', baseCost: 220, scale: 2.0, clickAdd: 12, desc: '+12 Basis-Klick pro Stufe' },
+        { id: 'c3', name: 'Splitter-Katalysator', icon: '💎', baseCost: 900, scale: 2.25, clickAdd: 45, shardGain: 2, desc: '+45 Klick & +2 Runensplitter sofort' },
+        { id: 'c4', name: 'Quanten-Impuls', icon: '⚡', baseCost: 6500, scale: 2.4, clickMultAdd: 0.25, desc: '+25% Klick-Multiplikator pro Stufe' }
+      ];
+
+      const EXOTIC_CURRENCIES = [
+        { key: 'qf', code: 'QF', name: 'Quanten-Fragmente', icon: '💠', color: 'text-cyan-300', thresholdSd: 2500, baseGain: 2 },
+        { key: 'ne', code: 'NE', name: 'Nebel-Essenz', icon: '🌫️', color: 'text-teal-300', thresholdSd: 18000, baseGain: 2 },
+        { key: 'ck', code: 'CK', name: 'Chrono-Kristalle', icon: '⏳', color: 'text-sky-300', thresholdSd: 120000, baseGain: 1 },
+        { key: 'sk', code: 'SK', name: 'Singulär-Kerne', icon: '⚫', color: 'text-indigo-300', thresholdSd: 800000, baseGain: 1 },
+        { key: 'am', code: 'AM', name: 'Antimaterie', icon: '⚛️', color: 'text-rose-300', thresholdSd: 4500000, baseGain: 2 },
+        { key: 'qk', code: 'QK', name: 'Quark-Kondensat', icon: '🔬', color: 'text-amber-300', thresholdSd: 25000000, baseGain: 2 },
+        { key: 'se', code: 'SE', name: 'Sternen-Ekstase', icon: '🌟', color: 'text-yellow-300', thresholdSd: 150000000, baseGain: 1 },
+        { key: 'tk', code: 'TK', name: 'Tachyon-Kerne', icon: '⚡', color: 'text-lime-300', thresholdSd: 900000000, baseGain: 1 },
+        { key: 'ok', code: 'OK', name: 'Omega-Kerne', icon: '🔱', color: 'text-fuchsia-300', thresholdSd: 5000000000, baseGain: 1 }
+      ];
+
+      const EXOTIC_UPGRADES = [
+        { id: 'eu_qf', name: 'QF-Verstärker', currency: 'qf', baseCost: 2, scale: 1.75, spsMult: 0.25, desc: '+25% SD/s pro Stufe' },
+        { id: 'eu_ne', name: 'NE-Klickmatrix', currency: 'ne', baseCost: 2, scale: 1.8, clickMult: 0.30, desc: '+30% Klick-Power pro Stufe' },
+        { id: 'eu_ck', name: 'CK-Splitter-Schmiede', currency: 'ck', baseCost: 2, scale: 1.9, spsMult: 0.20, shardGain: 3, desc: '+20% SD/s & +3 Runensplitter' },
+        { id: 'eu_sk', name: 'SK-Singulär-Schub', currency: 'sk', baseCost: 2, scale: 2.0, spsMult: 0.45, clickMult: 0.35, desc: '+45% SD/s & +35% Klick' },
+        { id: 'eu_am', name: 'AM-Reaktor', currency: 'am', baseCost: 2, scale: 2.0, spsMult: 0.60, desc: '+60% SD/s pro Stufe' },
+        { id: 'eu_qk', name: 'QK-Präzision', currency: 'qk', baseCost: 2, scale: 2.05, clickMult: 0.55, desc: '+55% Klick-Power pro Stufe' },
+        { id: 'eu_se', name: 'SE-Ekstase-Welle', currency: 'se', baseCost: 2, scale: 2.1, spsMult: 0.85, desc: '+85% SD/s pro Stufe' },
+        { id: 'eu_tk', name: 'TK-Beschleuniger', currency: 'tk', baseCost: 2, scale: 2.15, spsMult: 1.10, clickMult: 0.75, desc: '+110% SD/s & +75% Klick' },
+        { id: 'eu_ok', name: 'OK-Omega-Krone', currency: 'ok', baseCost: 2, scale: 2.25, spsMult: 1.60, clickMult: 1.20, shardGain: 6, desc: '+160% SD/s, +120% Klick & +6 RS' }
+      ];
+
+      // Zweites Runen-Zieh-System (9 Seltenheiten, Additiv bei gleichen Runen, Multiplikativ bei verschiedenen)
+      const SUMMON_RARITIES = [
+        'Gewöhnlich',
+        'Ungewöhnlich',
+        'Selten',
+        'Episch',
+        'Legendär',
+        'Mythisch',
+        'Secret',
+        'Himmlisch',
+        'Göttlich'
+      ];
+
+      const SUMMON_RARITY_META = {
+        'Gewöhnlich': { weight: 36, baseCost: 3, badge: 'bg-slate-800 text-slate-200 border-slate-600' },
+        'Ungewöhnlich': { weight: 24, baseCost: 6, badge: 'bg-emerald-950 text-emerald-300 border-emerald-500/40' },
+        'Selten': { weight: 15, baseCost: 14, badge: 'bg-sky-950 text-sky-300 border-sky-500/40' },
+        'Episch': { weight: 9.5, baseCost: 32, badge: 'bg-purple-950 text-purple-300 border-purple-500/40' },
+        'Legendär': { weight: 6, baseCost: 75, badge: 'bg-amber-950 text-amber-300 border-amber-500/40' },
+        'Mythisch': { weight: 4, baseCost: 180, badge: 'bg-rose-950 text-rose-300 border-rose-500/40' },
+        'Secret': { weight: 2.2, baseCost: 420, badge: 'bg-fuchsia-950 text-fuchsia-200 border-fuchsia-400/50' },
+        'Himmlisch': { weight: 1.1, baseCost: 980, badge: 'bg-cyan-950 text-cyan-200 border-cyan-300/50' },
+        'Göttlich': { weight: 0.5, baseCost: 2400, badge: 'bg-yellow-950 text-yellow-200 border-yellow-300/60' }
+      };
+
+      const SUMMON_RUNES = [
+        { id: 'sr1', name: 'Funken-Rune', symbol: '🔥', rarity: 'Gewöhnlich', spsAdd: 0.08, clickAdd: 0.06, exoAdd: 0.01 },
+        { id: 'sr2', name: 'Brisen-Rune', symbol: '🍃', rarity: 'Gewöhnlich', spsAdd: 0.09, clickAdd: 0.05, exoAdd: 0.01 },
+        { id: 'sr3', name: 'Spross-Rune', symbol: '🌱', rarity: 'Ungewöhnlich', spsAdd: 0.14, clickAdd: 0.10, exoAdd: 0.02 },
+        { id: 'sr4', name: 'Gezeiten-Rune', symbol: '🌊', rarity: 'Ungewöhnlich', spsAdd: 0.16, clickAdd: 0.09, exoAdd: 0.02 },
+        { id: 'sr5', name: 'Sturm-Rune', symbol: '⛈️', rarity: 'Selten', spsAdd: 0.24, clickAdd: 0.18, exoAdd: 0.03 },
+        { id: 'sr6', name: 'Prismen-Rune', symbol: '🔷', rarity: 'Selten', spsAdd: 0.26, clickAdd: 0.16, exoAdd: 0.04 },
+        { id: 'sr7', name: 'Finsternis-Rune', symbol: '🌘', rarity: 'Episch', spsAdd: 0.38, clickAdd: 0.28, exoAdd: 0.05 },
+        { id: 'sr8', name: 'Nebelkern-Rune', symbol: '🔮', rarity: 'Episch', spsAdd: 0.42, clickAdd: 0.26, exoAdd: 0.06 },
+        { id: 'sr9', name: 'Eruption-Rune', symbol: '☀️', rarity: 'Legendär', spsAdd: 0.65, clickAdd: 0.45, exoAdd: 0.09 },
+        { id: 'sr10', name: 'Sternenschmiede-Rune', symbol: '⚒️', rarity: 'Legendär', spsAdd: 0.72, clickAdd: 0.50, exoAdd: 0.10 },
+        { id: 'sr11', name: 'Astralriss-Rune', symbol: '🌀', rarity: 'Mythisch', spsAdd: 1.15, clickAdd: 0.80, exoAdd: 0.14 },
+        { id: 'sr12', name: 'Chrono-Leere-Rune', symbol: '⏳', rarity: 'Mythisch', spsAdd: 1.25, clickAdd: 0.85, exoAdd: 0.16 },
+        { id: 'sr13', name: 'Flüster-Rune', symbol: '👁️', rarity: 'Secret', spsAdd: 2.10, clickAdd: 1.50, exoAdd: 0.24 },
+        { id: 'sr14', name: 'Seraphim-Rune', symbol: '🪽', rarity: 'Himmlisch', spsAdd: 3.80, clickAdd: 2.70, exoAdd: 0.36 },
+        { id: 'sr15', name: 'Himmelskrone-Rune', symbol: '🌠', rarity: 'Himmlisch', spsAdd: 4.20, clickAdd: 3.00, exoAdd: 0.40 },
+        { id: 'sr16', name: 'Götter-Pantheon-Rune', symbol: '👑', rarity: 'Göttlich', spsAdd: 8.50, clickAdd: 6.00, exoAdd: 0.65 }
+      ];
+
+      const SUMMON_UPGRADES = [
+        {
+          id: 'sum_batch',
+          name: 'Runen auf einmal öffnen',
+          icon: '📦',
+          maxLevel: 6,
+          baseCost: 8,
+          scale: 2.2,
+          desc: 'Erhöht die Anzahl Runen pro aktivem Zug (1 → 2 → 4 → 7 → 11 → 16 → 24).'
+        },
+        {
+          id: 'sum_cd',
+          name: 'Zieh-Cooldown senken',
+          icon: '⏱️',
+          maxLevel: 7,
+          baseCost: 8,
+          scale: 1.95,
+          desc: 'Senkt den Cooldown beim Runen öffnen (von 5,0s bis auf 1,2s).'
+        },
+        {
+          id: 'sum_luck',
+          name: 'Runen-Glück verbessern',
+          icon: '🍀',
+          maxLevel: 10,
+          baseCost: 12,
+          scale: 2.25,
+          desc: 'Füllt die Glücks-Upgrade-Bar und verschiebt Chancen leicht Richtung seltener Runen.'
+        },
+        {
+          id: 'sum_auto_on',
+          name: 'Auto-Ziehen freischalten',
+          icon: '🤖',
+          maxLevel: 1,
+          baseCost: 15,
+          scale: 1,
+          desc: 'Schaltet automatisches Ziehen frei (zieht stets nur einen Bruchteil des aktiven Ziehens).'
+        },
+        {
+          id: 'sum_auto_frac',
+          name: 'Auto-Bruchteil erhöhen',
+          icon: '🎚️',
+          maxLevel: 5,
+          baseCost: 14,
+          scale: 2.1,
+          desc: 'Erhöht den gedrosselten Auto-Anteil moderat von 20% auf max. 45%.'
+        }
+      ];
+
+      const WORLDS = [
+        { id: 'w1', name: 'Welt 1: Staub-Wiege', icon: '✨', reqSd: 0, reqPrestige: 0, spsMult: 1, exoMult: 1, desc: 'Ausgangswelt mit stabilem Sternenstaubfluss.' },
+        { id: 'w2', name: 'Welt 2: Glut-Nebel', icon: '🔥', reqSd: 15000, reqPrestige: 0, spsMult: 1.8, exoMult: 1.25, desc: 'Heiße Gaswolken verstärken Generatoren.' },
+        { id: 'w3', name: 'Welt 3: Kryo-Kamm', icon: '❄️', reqSd: 85000, reqPrestige: 1, spsMult: 3.1, exoMult: 1.5, desc: 'Kristalline Kälte bündelt Energie.' },
+        { id: 'w4', name: 'Welt 4: Pulsar-Senke', icon: '📡', reqSd: 450000, reqPrestige: 2, spsMult: 5.5, exoMult: 1.85, desc: 'Taktende Strahlung beschleunigt Zyklen.' },
+        { id: 'w5', name: 'Welt 5: Quasar-Krone', icon: '👑', reqSd: 2500000, reqPrestige: 4, spsMult: 9.8, exoMult: 2.3, desc: 'Extrem energiereiche Kernzone.' },
+        { id: 'w6', name: 'Welt 6: Vakuum-Spalt', icon: '🕳️', reqSd: 14000000, reqPrestige: 7, spsMult: 17.5, exoMult: 2.9, desc: 'Tiefe Risse im Raumgefüge.' },
+        { id: 'w7', name: 'Welt 7: Chrono-Fluss', icon: '⏳', reqSd: 80000000, reqPrestige: 11, spsMult: 32, exoMult: 3.6, desc: 'Beschleunigte Zeitströmungen.' },
+        { id: 'w8', name: 'Welt 8: Antimaterie-Saum', icon: '⚛️', reqSd: 450000000, reqPrestige: 16, spsMult: 58, exoMult: 4.5, desc: 'Hochenergetische Wechselwirkungen.' },
+        { id: 'w9', name: 'Welt 9: Astral-Archipel', icon: '🌌', reqSd: 2500000000, reqPrestige: 22, spsMult: 105, exoMult: 5.6, desc: 'Inseln aus reinem Sternenlicht.' },
+        { id: 'w10', name: 'Welt 10: Singulär-Horizont', icon: '⚫', reqSd: 15000000000, reqPrestige: 30, spsMult: 190, exoMult: 7.0, desc: 'Nahe dem Ereignishorizont.' },
+        { id: 'w11', name: 'Welt 11: Äther-Kathedrale', icon: '🏛️', reqSd: 90000000000, reqPrestige: 40, spsMult: 340, exoMult: 8.8, desc: 'Harmonische Tiefenresonanz.' },
+        { id: 'w12', name: 'Welt 12: Omega-Nexus', icon: '🔱', reqSd: 500000000000, reqPrestige: 55, spsMult: 620, exoMult: 11.0, desc: 'Die höchste kosmische Schwelle.' }
+      ];
+
+      const REBIRTH_UPGRADES = [
+        { id: 'rb1', name: 'Funken-Katalysator', icon: '🔥', baseCost: 1, scale: 1.7, spsMult: 0.35, desc: '+35% SD/s pro Stufe' },
+        { id: 'rb2', name: 'Wiedergeburts-Klick', icon: '👆', baseCost: 1, scale: 1.75, clickMult: 0.35, desc: '+35% Klick-Power pro Stufe' },
+        { id: 'rb3', name: 'Splitter-Segen', icon: '💎', baseCost: 2, scale: 1.9, spsMult: 0.20, shardGain: 5, desc: '+20% SD/s & +5 Runensplitter' }
+      ];
+
+      const PRESTIGE_UPGRADES = [
+        { id: 'pr1', name: 'Supernova-Kern', icon: '💥', baseCost: 1, scale: 1.8, spsMult: 0.55, desc: '+55% SD/s pro Stufe' },
+        { id: 'pr2', name: 'Gravitations-Klick', icon: '🌌', baseCost: 1, scale: 1.85, clickMult: 0.50, desc: '+50% Klick-Power pro Stufe' },
+        { id: 'pr3', name: 'Riss-Verstärker', icon: '🌀', baseCost: 2, scale: 2.0, spsMult: 0.35, riftBonus: 0.4, desc: '+35% SD/s & +0,4x Quantenriss' }
+      ];
+
+      const EVO_UPGRADES = [
+        { id: 'ev1', name: 'Helix-Synthese', icon: '🧬', baseCost: 1, scale: 1.85, spsMult: 0.80, desc: '+80% SD/s pro Stufe' },
+        { id: 'ev2', name: 'Mutierter Impuls', icon: '✨', baseCost: 1, scale: 1.9, clickMult: 0.75, desc: '+75% Klick-Power pro Stufe' },
+        { id: 'ev3', name: 'Evolutions-Splitter', icon: '🔮', baseCost: 2, scale: 2.1, spsMult: 0.50, shardGain: 10, desc: '+50% SD/s & +10 Runensplitter' }
+      ];
+
+      const DK_UPGRADES = [
+        { id: 'dk1', name: 'Konvergenz-Matrix', icon: '🌀', baseCost: 1, scale: 1.9, spsMult: 1.25, desc: '+125% SD/s pro Stufe' },
+        { id: 'dk2', name: 'Dimensions-Schlag', icon: '🔱', baseCost: 1, scale: 1.95, clickMult: 1.15, desc: '+115% Klick-Power pro Stufe' },
+        { id: 'dk3', name: 'Nexus-Harmonie', icon: '🌟', baseCost: 2, scale: 2.2, spsMult: 0.85, clickMult: 0.75, desc: '+85% SD/s & +75% Klick-Power' }
+      ];
+
+      const ACHIEVEMENTS = [
+        { id: 'a1', name: 'Erster Staubfunke', icon: '✨', desc: 'Sammle insgesamt 500 Sternenstaub.', check: (s) => s.totalStardustEarned >= 500 },
+        { id: 'a2', name: 'Staub-Sammler', icon: '🌫️', desc: 'Sammle insgesamt 25.000 Sternenstaub.', check: (s) => s.totalStardustEarned >= 25000 },
+        { id: 'a3', name: 'Nebel-Pionier', icon: '🌌', desc: 'Sammle insgesamt 1.000.000 Sternenstaub.', check: (s) => s.totalStardustEarned >= 1000000 },
+        { id: 'a4', name: 'Galaktischer Titan', icon: '🪐', desc: 'Sammle insgesamt 100.000.000 Sternenstaub.', check: (s) => s.totalStardustEarned >= 100000000 },
+        { id: 'a5', name: 'Fleißiger Klicker', icon: '👆', desc: 'Klicke 25-mal auf den Sternenkern.', check: (s) => s.totalClicks >= 25 },
+        { id: 'a6', name: 'Kern-Meister', icon: '⚡', desc: 'Klicke 250-mal auf den Sternenkern.', check: (s) => s.totalClicks >= 250 },
+        { id: 'a7', name: 'Erste Maschinen', icon: '🏭', desc: 'Besitze insgesamt 10 Generatoren.', check: (s) => Object.values(s.generators || {}).reduce((a, b) => a + b, 0) >= 10 },
+        { id: 'a8', name: 'Industrie-Netz', icon: '🛸', desc: 'Besitze insgesamt 60 Generatoren.', check: (s) => Object.values(s.generators || {}).reduce((a, b) => a + b, 0) >= 60 },
+        { id: 'a9', name: 'Erste Runen-Ziehung', icon: '🎲', desc: 'Ziehe mindestens 1 Rune.', check: (s) => Object.values(s.summonCounts || {}).reduce((a, b) => a + b, 0) >= 1 },
+        { id: 'a10', name: 'Runen-Enthusiast', icon: '🔮', desc: 'Ziehe insgesamt 20 Runen.', check: (s) => Object.values(s.summonCounts || {}).reduce((a, b) => a + b, 0) >= 20 },
+        { id: 'a11', name: 'Reisender', icon: '🌍', desc: 'Schalte mindestens Welt 2 frei.', check: (s) => (s.unlockedWorlds || []).length >= 2 },
+        { id: 'a12', name: 'Welten-Entdecker', icon: '🗺️', desc: 'Schalte mindestens Welt 5 frei.', check: (s) => (s.unlockedWorlds || []).length >= 5 },
+        { id: 'a13', name: 'Rebirth-Funke', icon: '🔥', desc: 'Führe deinen ersten Rebirth durch.', check: (s) => (s.rebirthCount || 0) >= 1 },
+        { id: 'a14', name: 'Supernova-Start', icon: '💥', desc: 'Führe dein erstes Prestige durch.', check: (s) => (s.prestigeCount || 0) >= 1 },
+        { id: 'a15', name: 'Evolutions-Sprung', icon: '🧬', desc: 'Führe deine erste Evolution durch.', check: (s) => (s.evoCount || 0) >= 1 },
+        { id: 'a16', name: 'Konvergenz-Meister', icon: '🌀', desc: 'Führe deine erste Dimensionale Konvergenz durch.', check: (s) => (s.dkCount || 0) >= 1 },
+        { id: 'a17', name: 'Sternenmeer', icon: '🌠', desc: 'Sammle insgesamt 10.000.000.000 Sternenstaub.', check: (s) => s.totalStardustEarned >= 10000000000 },
+        { id: 'a18', name: 'Dauer-Klicker', icon: '🖱️', desc: 'Klicke 1.000-mal auf den Sternenkern.', check: (s) => s.totalClicks >= 1000 },
+        { id: 'a19', name: 'Megafabrik', icon: '⚙️', desc: 'Besitze insgesamt 150 Generatoren.', check: (s) => Object.values(s.generators || {}).reduce((a, b) => a + b, 0) >= 150 },
+        { id: 'a20', name: 'Runen-Sammler', icon: '🧿', desc: 'Ziehe insgesamt 75 Runen.', check: (s) => Object.values(s.summonCounts || {}).reduce((a, b) => a + b, 0) >= 75 },
+        { id: 'a21', name: 'Runen-Archivar', icon: '📚', desc: 'Schalte mindestens 8 verschiedene Runen-Typen frei.', check: (s) => SUMMON_RUNES.filter((r) => (s.summonCounts?.[r.id] || 0) > 0).length >= 8 },
+        { id: 'a22', name: 'Glücks-Sucher', icon: '🍀', desc: 'Bringe das Runen-Glück auf Stufe 5.', check: (s) => (s.summonUpgrades?.sum_luck || 0) >= 5 },
+        { id: 'a23', name: 'Schicksals-Vollendung', icon: '🌈', desc: 'Maximiere das Runen-Glück auf Stufe 10.', check: (s) => (s.summonUpgrades?.sum_luck || 0) >= 10 },
+        { id: 'a24', name: 'Mythischer Fund', icon: '🌀', desc: 'Ziehe eine Rune der Seltenheit Mythisch oder höher.', check: (s) => SUMMON_RUNES.some((r) => ['Mythisch', 'Secret', 'Himmlisch', 'Göttlich'].includes(r.rarity) && (s.summonCounts?.[r.id] || 0) > 0) },
+        { id: 'a25', name: 'Göttlicher Segen', icon: '👑', desc: 'Ziehe eine Göttliche Rune.', check: (s) => SUMMON_RUNES.some((r) => r.rarity === 'Göttlich' && (s.summonCounts?.[r.id] || 0) > 0) },
+        { id: 'a26', name: 'Exotik-Funke', icon: '💠', desc: 'Besitze insgesamt mindestens 25 Exotik-/Tiefen-Einheiten.', check: (s) => Object.values(s.exoticCurrencies || {}).reduce((a, b) => a + b, 0) >= 25 },
+        { id: 'a27', name: 'Tiefen-Forscher', icon: '🔱', desc: 'Besitze mindestens 1 Omega-Kern (OK).', check: (s) => (s.exoticCurrencies?.ok || 0) >= 1 },
+        { id: 'a28', name: 'Welten-Weiser', icon: '🌐', desc: 'Schalte mindestens Welt 9 frei.', check: (s) => (s.unlockedWorlds || []).length >= 9 },
+        { id: 'a29', name: 'Alle 12 Welten', icon: '🏆', desc: 'Schalte alle 12 Welten frei.', check: (s) => (s.unlockedWorlds || []).length >= 12 },
+        { id: 'a30', name: 'Wiederholungs-Täter', icon: '♻️', desc: 'Führe insgesamt 5 Rebirth-Resets durch.', check: (s) => (s.rebirthCount || 0) >= 5 },
+        { id: 'a31', name: 'Supernova-Veteran', icon: '🌟', desc: 'Führe insgesamt 5 Prestige-Resets durch.', check: (s) => (s.prestigeCount || 0) >= 5 },
+        { id: 'a32', name: 'Langzeit-Laborant', icon: '⏳', desc: 'Verbringe insgesamt mindestens 15 Minuten (900s) im Labor.', check: (s) => (s.playTimeSec || 0) >= 900 }
+      ];
+
+      const RIVAL_LABS = [
+        { name: 'Observatorium Vega', score: 1200 },
+        { name: 'Orion-Forschung', score: 35000 },
+        { name: 'Andromeda-Institut', score: 2500000 },
+        { name: 'Quasar-Zentrum', score: 180000000 },
+        { name: 'Omega-Kollektiv', score: 15000000000 }
+      ];
+
+      function createFreshState() {
+        const generators = {};
+        for (const g of GENERATORS) generators[g.id] = 0;
+
+        const clickUpgrades = {};
+        for (const u of CLICK_UPGRADES) clickUpgrades[u.id] = 0;
+
+        const exoticCurrencies = {};
+        for (const c of EXOTIC_CURRENCIES) exoticCurrencies[c.key] = 0;
+
+        const exoticUpgrades = {};
+        for (const eu of EXOTIC_UPGRADES) exoticUpgrades[eu.id] = 0;
+
+        const summonCounts = {};
+        for (const sr of SUMMON_RUNES) summonCounts[sr.id] = 0;
+
+        const summonUpgrades = {};
+        for (const su of SUMMON_UPGRADES) summonUpgrades[su.id] = 0;
+
+        const rebirthUpgrades = {};
+        for (const ru of REBIRTH_UPGRADES) rebirthUpgrades[ru.id] = 0;
+
+        const prestigeUpgrades = {};
+        for (const pu of PRESTIGE_UPGRADES) prestigeUpgrades[pu.id] = 0;
+
+        const evoUpgrades = {};
+        for (const ev of EVO_UPGRADES) evoUpgrades[ev.id] = 0;
+
+        const dkUpgrades = {};
+        for (const dk of DK_UPGRADES) dkUpgrades[dk.id] = 0;
+
+        return {
+          stardust: INITIAL_STARDUST,
+          totalStardustEarned: INITIAL_STARDUST,
+          totalClicks: 0,
+          playTimeSec: 0,
+          buyMultiplier: '1',
+          activeWorld: 'w1',
+          unlockedWorlds: ['w1'],
+          riftRemaining: 0,
+          runeShards: 12,
+          rebirthSparks: 0,
+          rebirthCount: 0,
+          prestigePoints: 0,
+          darkMatter: 0,
+          prestigeCount: 0,
+          evoDna: 0,
+          evoCount: 0,
+          dkCores: 0,
+          dkCount: 0,
+          generators,
+          clickUpgrades,
+          exoticCurrencies,
+          exoticUpgrades,
+          summonCounts,
+          summonUpgrades,
+          summonCooldownRemaining: 0,
+          summonAutoEnabled: false,
+          summonAutoTimer: 0,
+          summonRecentPulls: [],
+          rebirthUpgrades,
+          prestigeUpgrades,
+          evoUpgrades,
+          dkUpgrades,
+          unlockedAchievements: [],
+          clickTimestamps: [],
+          antiClickerDampenSec: 0
+        };
+      }
+
+      let state = createFreshState();
+      let activeTab = 'lab';
+      let lastFrameTime = performance.now();
+      let lastUiRenderTime = 0;
+
+      function formatNum(val, decimals = 0) {
+        const n = Number.isFinite(val) ? val : 0;
+        if (Math.abs(n) < 1000) {
+          return decimals > 0 ? n.toFixed(decimals).replace('.', ',') : Math.floor(n).toLocaleString('de-DE');
+        }
+        const suffixes = ['', 'K', 'Mio', 'Mrd', 'Bio', 'Bll', 'Trd', 'Quad'];
+        const tier = Math.min(suffixes.length - 1, Math.floor(Math.log10(Math.abs(n)) / 3));
+        const scaled = n / Math.pow(10, tier * 3);
+        return `${scaled.toFixed(2).replace('.', ',')} ${suffixes[tier]}`;
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const colors = {
+          success: 'border-emerald-400/40 bg-emerald-950/90 text-emerald-100',
+          warn: 'border-amber-400/40 bg-amber-950/90 text-amber-100',
+          info: 'border-indigo-400/40 bg-slate-900/95 text-slate-100'
+        };
+        const toast = document.createElement('div');
+        toast.className = `px-3.5 py-2.5 rounded-xl border text-xs font-semibold shadow-lg transition-opacity duration-300 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          setTimeout(() => toast.remove(), 300);
+        }, 2400);
+      }
+
+      function getActiveWorld() {
+        return WORLDS.find((w) => w.id === state.activeWorld) || WORLDS[0];
+      }
+
+      function getWorldSummonCostMult() {
+        const idx = Math.max(0, WORLDS.findIndex((w) => w.id === state.activeWorld));
+        return Number((1 + idx * 0.35 + Math.pow(idx, 1.25) * 0.12).toFixed(2));
+      }
+
+      function getSummonBatchSize() {
+        const lvl = state.summonUpgrades?.sum_batch || 0;
+        const table = [1, 2, 4, 7, 11, 16, 24];
+        return table[Math.min(table.length - 1, Math.max(0, lvl))];
+      }
+
+      function getSummonLuckLevel() {
+        return Math.max(0, Math.min(10, state.summonUpgrades?.sum_luck || 0));
+      }
+
+      function getSummonLuckProgressPct() {
+        return Math.round((getSummonLuckLevel() / 10) * 100);
+      }
+
+      function getSummonCooldownDuration() {
+        const lvl = state.summonUpgrades?.sum_cd || 0;
+        return Math.max(1.2, Number((5.0 * Math.pow(0.82, lvl)).toFixed(2)));
+      }
+
+      // Gedrosseltes Auto-Ziehen: zieht stets nur einen Bruchteil des aktiven Ziehens
+      function getAutoSummonConfig() {
+        const unlocked = (state.summonUpgrades?.sum_auto_on || 0) >= 1;
+        const fracLvl = state.summonUpgrades?.sum_auto_frac || 0;
+        const fraction = Math.min(0.45, 0.20 + fracLvl * 0.05);
+        const batch = Math.max(1, Math.floor(getSummonBatchSize() * fraction));
+        const interval = Math.max(6.0, getSummonCooldownDuration() * 2.5);
+        return { unlocked, fraction, batch, interval };
+      }
+
+      // Gleiche Runen addieren ihre Boosts; verschiedene Runen-Typen multiplizieren sich
+      function computeSummonSynergy() {
+        let spsMult = 1;
+        let clickMult = 1;
+        let exoMult = 1;
+        for (const r of SUMMON_RUNES) {
+          const copies = state.summonCounts?.[r.id] || 0;
+          if (copies <= 0) continue;
+          spsMult *= 1 + copies * r.spsAdd;
+          clickMult *= 1 + copies * r.clickAdd;
+          exoMult *= 1 + copies * r.exoAdd;
+        }
+        return { spsMult, clickMult, exoMult };
+      }
+
+      function getExoticGain(curr) {
+        if (state.totalStardustEarned < curr.thresholdSd) return 0;
+        const ratio = state.totalStardustEarned / curr.thresholdSd;
+        const totalPossible = Math.floor(Math.pow(ratio, 0.42) * curr.baseGain);
+        const current = state.exoticCurrencies[curr.key] || 0;
+        return Math.max(0, totalPossible - current);
+      }
+
+      function getRebirthGain() {
+        if (state.totalStardustEarned < 10000) return 0;
+        return Math.max(0, Math.floor(Math.pow(state.totalStardustEarned / 10000, 0.45)) - state.rebirthSparks);
+      }
+
+      function getPrestigeGain() {
+        if (state.totalStardustEarned < 100000) return { pp: 0, dm: 0 };
+        const pp = Math.max(0, Math.floor(Math.pow(state.totalStardustEarned / 100000, 0.42)) - state.prestigePoints);
+        const dm = pp > 0 ? Math.max(1, Math.floor(pp * 0.6)) : 0;
+        return { pp, dm };
+      }
+
+      function getEvoGain() {
+        if (state.totalStardustEarned < 1000000) return 0;
+        return Math.max(0, Math.floor(Math.pow(state.totalStardustEarned / 1000000, 0.38)) - state.evoDna);
+      }
+
+      function getDkGain() {
+        if (state.totalStardustEarned < 10000000) return 0;
+        return Math.max(0, Math.floor(Math.pow(state.totalStardustEarned / 10000000, 0.35)) - state.dkCores);
+      }
+
+      function evaluateAchievements() {
+        for (const ach of ACHIEVEMENTS) {
+          if (!state.unlockedAchievements.includes(ach.id) && ach.check(state)) {
+            state.unlockedAchievements.push(ach.id);
+            showToast(`🏅 Erfolg: ${ach.name} (+6% Boost)`, 'success');
+          }
+        }
+      }
+
+      function getAchievementMult() {
+        return 1 + (state.unlockedAchievements?.length || 0) * 0.06;
+      }
+
+      function computeRates() {
+        const world = getActiveWorld();
+        const syn = computeSummonSynergy();
+        const achMult = getAchievementMult();
+
+        let baseSps = 0;
+        for (const g of GENERATORS) {
+          baseSps += (state.generators[g.id] || 0) * g.baseSps;
+        }
+
+        let extraSpsMult = 1;
+        let extraClickMult = 1;
+
+        for (const u of CLICK_UPGRADES) {
+          const lvl = state.clickUpgrades[u.id] || 0;
+          if (u.clickMultAdd) extraClickMult += lvl * u.clickMultAdd;
+        }
+        for (const eu of EXOTIC_UPGRADES) {
+          const lvl = state.exoticUpgrades[eu.id] || 0;
+          if (eu.spsMult) extraSpsMult += lvl * eu.spsMult;
+          if (eu.clickMult) extraClickMult += lvl * eu.clickMult;
+        }
+        for (const ru of REBIRTH_UPGRADES) {
+          const lvl = state.rebirthUpgrades[ru.id] || 0;
+          if (ru.spsMult) extraSpsMult += lvl * ru.spsMult;
+          if (ru.clickMult) extraClickMult += lvl * ru.clickMult;
+        }
+        for (const pu of PRESTIGE_UPGRADES) {
+          const lvl = state.prestigeUpgrades[pu.id] || 0;
+          if (pu.spsMult) extraSpsMult += lvl * pu.spsMult;
+          if (pu.clickMult) extraClickMult += lvl * pu.clickMult;
+        }
+        for (const ev of EVO_UPGRADES) {
+          const lvl = state.evoUpgrades[ev.id] || 0;
+          if (ev.spsMult) extraSpsMult += lvl * ev.spsMult;
+          if (ev.clickMult) extraClickMult += lvl * ev.clickMult;
+        }
+        for (const dk of DK_UPGRADES) {
+          const lvl = state.dkUpgrades[dk.id] || 0;
+          if (dk.spsMult) extraSpsMult += lvl * dk.spsMult;
+          if (dk.clickMult) extraClickMult += lvl * dk.clickMult;
+        }
+
+        const currencyMultSps =
+          1 +
+          state.rebirthSparks * 0.06 +
+          state.prestigePoints * 0.12 +
+          state.darkMatter * 0.15 +
+          state.evoDna * 0.25 +
+          state.dkCores * 0.45;
+
+        const currencyMultClick =
+          1 +
+          state.rebirthSparks * 0.06 +
+          state.prestigePoints * 0.10 +
+          state.darkMatter * 0.12 +
+          state.evoDna * 0.22 +
+          state.dkCores * 0.40;
+
+        const riftBonusUp = (state.prestigeUpgrades.pr3 || 0) * 0.4;
+        const riftMult = state.riftRemaining > 0 ? 2.5 + riftBonusUp : 1;
+
+        const sps = baseSps * world.spsMult * extraSpsMult * currencyMultSps * syn.spsMult * riftMult * achMult;
+
+        let baseClick = 1;
+        for (const u of CLICK_UPGRADES) {
+          const lvl = state.clickUpgrades[u.id] || 0;
+          if (u.clickAdd) baseClick += lvl * u.clickAdd;
+        }
+
+        const dampenMult = state.antiClickerDampenSec > 0 ? 0.35 : 1;
+        const clickGain =
+          baseClick *
+          extraClickMult *
+          currencyMultClick *
+          syn.clickMult *
+          Math.sqrt(world.spsMult) *
+          riftMult *
+          achMult *
+          dampenMult;
+
+        return { sps, clickGain, syn };
+      }
+
+      function getGeneratorBulk(gen) {
+        const owned = state.generators[gen.id] || 0;
+        const mode = state.buyMultiplier;
+        const limit = mode === '1' ? 1 : mode === '10' ? 10 : 500;
+        let count = 0;
+        let cost = 0;
+        for (let i = 0; i < limit; i++) {
+          const nextCost = Math.floor(gen.baseCost * Math.pow(gen.scale, owned + i));
+          if (mode === 'max' && state.stardust < cost + nextCost) break;
+          cost += nextCost;
+          count++;
+        }
+        if (count === 0) {
+          cost = Math.floor(gen.baseCost * Math.pow(gen.scale, owned));
+          count = 1;
+        }
+        return { count, cost, canAfford: state.stardust >= cost };
+      }
+
+      function buyGenerator(genId) {
+        const gen = GENERATORS.find((x) => x.id === genId);
+        if (!gen) return;
+        const info = getGeneratorBulk(gen);
+        if (!info.canAfford) return;
+        state.stardust -= info.cost;
+        state.generators[genId] = (state.generators[genId] || 0) + info.count;
+        evaluateAchievements();
+        renderAll();
+      }
+
+      function buyClickUpgrade(upId) {
+        const u = CLICK_UPGRADES.find((x) => x.id === upId);
+        if (!u) return;
+        const lvl = state.clickUpgrades[upId] || 0;
+        const cost = Math.floor(u.baseCost * Math.pow(u.scale, lvl));
+        if (state.stardust < cost) return;
+        state.stardust -= cost;
+        state.clickUpgrades[upId] = lvl + 1;
+        if (u.shardGain) state.runeShards += u.shardGain;
+        renderAll();
+      }
+
+      function synthesizeAllExotic() {
+        let total = 0;
+        for (const c of EXOTIC_CURRENCIES) {
+          const g = getExoticGain(c);
+          if (g > 0) {
+            state.exoticCurrencies[c.key] = (state.exoticCurrencies[c.key] || 0) + g;
+            total += g;
+          }
+        }
+        if (total <= 0) {
+          showToast('Noch kein weiterer Gesamt-Staub für neue Exotik-Einheiten.', 'warn');
+          return;
+        }
+        showToast(`+${formatNum(total)} Exotik- & Tiefen-Einheiten erhalten!`, 'success');
+        renderAll();
+      }
+
+      function buyExoticUpgrade(upId) {
+        const eu = EXOTIC_UPGRADES.find((x) => x.id === upId);
+        if (!eu) return;
+        const lvl = state.exoticUpgrades[upId] || 0;
+        const cost = Math.max(1, Math.floor(eu.baseCost * Math.pow(eu.scale, lvl)));
+        const bal = state.exoticCurrencies[eu.currency] || 0;
+        if (bal < cost) return;
+        state.exoticCurrencies[eu.currency] = bal - cost;
+        state.exoticUpgrades[upId] = lvl + 1;
+        if (eu.shardGain) state.runeShards += eu.shardGain;
+        renderAll();
+      }
+
+      function rollSummonRune() {
+        const luckLvl = getSummonLuckLevel();
+        const luckPower = 1 + luckLvl * 0.14;
+        const rarityRank = {
+          'Gewöhnlich': 0,
+          'Ungewöhnlich': 1,
+          'Selten': 2,
+          'Episch': 3,
+          'Legendär': 4,
+          'Mythisch': 5,
+          'Secret': 6,
+          'Himmlisch': 7,
+          'Göttlich': 8
+        };
+
+        const weightedRarities = SUMMON_RARITIES.map((rar) => {
+          const baseW = SUMMON_RARITY_META[rar]?.weight || 0;
+          const rank = rarityRank[rar] ?? 0;
+          // Seltene/hohe Stufen sind deutlich seltener und steigen nur gebremst durch Glück
+          const rarityScarcity = Math.pow(0.58, rank);
+          const luckBoost = rank === 0 ? 1 : Math.pow(luckPower, rank * 0.36);
+          return { rar, weight: baseW * rarityScarcity * luckBoost };
+        });
+
+        const totalW = weightedRarities.reduce((sum, item) => sum + item.weight, 0);
+        let pick = Math.random() * totalW;
+        let rar = 'Gewöhnlich';
+        for (const item of weightedRarities) {
+          if (pick <= item.weight) {
+            rar = item.rar;
+            break;
+          }
+          pick -= item.weight;
+        }
+        const pool = SUMMON_RUNES.filter((x) => x.rarity === rar);
+        const list = pool.length ? pool : SUMMON_RUNES;
+        return list[Math.floor(Math.random() * list.length)];
+      }
+
+      function getSummonCost(batch) {
+        return Math.max(1, Math.floor(4 * batch * getWorldSummonCostMult()));
+      }
+
+      function performSummon(batch, isAuto = false) {
+        const count = Math.max(1, Math.floor(batch));
+        const cost = getSummonCost(count);
+        if (state.runeShards < cost) {
+          if (!isAuto) showToast(`Zu wenig Runensplitter (${cost} RS nötig).`, 'warn');
+          return false;
+        }
+        state.runeShards -= cost;
+        const names = [];
+        for (let i = 0; i < count; i++) {
+          const r = rollSummonRune();
+          state.summonCounts[r.id] = (state.summonCounts[r.id] || 0) + 1;
+          names.push(`${r.symbol} ${r.name} [${r.rarity}]`);
+          state.summonRecentPulls = [
+            { id: `${Date.now()}_${i}_${Math.random()}`, name: r.name, symbol: r.symbol, rarity: r.rarity, isAuto },
+            ...state.summonRecentPulls
+          ].slice(0, 12);
+        }
+        if (!isAuto) {
+          state.summonCooldownRemaining = getSummonCooldownDuration();
+          showToast(`${count}x Rune gezogen: ${names.slice(0, 2).join(', ')}${names.length > 2 ? '…' : ''}`, 'success');
+        } else {
+          showToast(`Auto-Ziehen (Bruchteil): +${count}x Rune`, 'info');
+        }
+        evaluateAchievements();
+        renderAll();
+        return true;
+      }
+
+      function buySummonUpgrade(upId) {
+        const u = SUMMON_UPGRADES.find((x) => x.id === upId);
+        if (!u) return;
+        const lvl = state.summonUpgrades[upId] || 0;
+        if (lvl >= u.maxLevel) return;
+        const cost = Math.max(1, Math.floor(u.baseCost * Math.pow(u.scale, lvl) * getWorldSummonCostMult()));
+        if (state.runeShards < cost) return;
+        state.runeShards -= cost;
+        state.summonUpgrades[upId] = lvl + 1;
+        renderAll();
+      }
+
+      function selectOrUnlockWorld(worldId) {
+        const w = WORLDS.find((x) => x.id === worldId);
+        if (!w) return;
+        if (state.unlockedWorlds.includes(worldId)) {
+          state.activeWorld = worldId;
+          showToast(`Welt aktiv: ${w.name}`, 'info');
+          renderAll();
+          return;
+        }
+        if (state.totalStardustEarned < w.reqSd || state.prestigePoints < w.reqPrestige) {
+          showToast(`Anforderungen für ${w.name} noch nicht erfüllt!`, 'warn');
+          return;
+        }
+        state.unlockedWorlds.push(worldId);
+        state.activeWorld = worldId;
+        evaluateAchievements();
+        showToast(`Freigeschaltet: ${w.name}!`, 'success');
+        renderAll();
+      }
+
+      function softResetLab() {
+        state.stardust = INITIAL_STARDUST;
+        state.totalStardustEarned = INITIAL_STARDUST;
+        state.riftRemaining = 0;
+        for (const g of GENERATORS) state.generators[g.id] = 0;
+        for (const u of CLICK_UPGRADES) state.clickUpgrades[u.id] = 0;
+      }
+
+      function triggerRebirth() {
+        const gain = getRebirthGain();
+        if (gain <= 0) return;
+        state.rebirthSparks += gain;
+        state.rebirthCount += 1;
+        state.runeShards += 6;
+        softResetLab();
+        evaluateAchievements();
+        showToast(`Rebirth: +${gain} RF!`, 'success');
+        renderAll();
+      }
+
+      function triggerPrestige() {
+        const { pp, dm } = getPrestigeGain();
+        if (pp <= 0) return;
+        state.prestigePoints += pp;
+        state.darkMatter += dm;
+        state.prestigeCount += 1;
+        state.runeShards += 12;
+        softResetLab();
+        evaluateAchievements();
+        showToast(`Prestige: +${pp} PP & +${dm} DM!`, 'success');
+        renderAll();
+      }
+
+      function triggerEvolution() {
+        const gain = getEvoGain();
+        if (gain <= 0) return;
+        state.evoDna += gain;
+        state.evoCount += 1;
+        state.runeShards += 20;
+        softResetLab();
+        evaluateAchievements();
+        showToast(`Evolution: +${gain} DNA!`, 'success');
+        renderAll();
+      }
+
+      function triggerConvergence() {
+        const gain = getDkGain();
+        if (gain <= 0) return;
+        state.dkCores += gain;
+        state.dkCount += 1;
+        state.runeShards += 35;
+        softResetLab();
+        evaluateAchievements();
+        showToast(`Konvergenz: +${gain} DK!`, 'success');
+        renderAll();
+      }
+
+      function buyTierUpgrade(list, mapKey, upId, currKey) {
+        const u = list.find((x) => x.id === upId);
+        if (!u) return;
+        const lvl = state[mapKey][upId] || 0;
+        const cost = Math.max(1, Math.floor(u.baseCost * Math.pow(u.scale, lvl)));
+        if ((state[currKey] || 0) < cost) return;
+        state[currKey] -= cost;
+        state[mapKey][upId] = lvl + 1;
+        if (u.shardGain) state.runeShards += u.shardGain;
+        renderAll();
+      }
+
+      function handleCoreClick(event) {
+        const now = performance.now();
+        state.clickTimestamps = state.clickTimestamps.filter((t) => now - t < 1000);
+        state.clickTimestamps.push(now);
+
+        if (state.clickTimestamps.length > 26 && state.antiClickerDampenSec <= 0) {
+          state.antiClickerDampenSec = 4.0;
+          showToast('Klick-Schutz aktiv: Zu hohe Klickrate vorübergehend gedämpft.', 'warn');
+        }
+
+        const rates = computeRates();
+        state.stardust += rates.clickGain;
+        state.totalStardustEarned += rates.clickGain;
+        state.totalClicks += 1;
+        evaluateAchievements();
+
+        const layer = document.getElementById('floating-numbers-layer');
+        const btn = document.getElementById('stardust-core-btn');
+        if (layer && btn) {
+          const rect = btn.getBoundingClientRect();
+          const x = event && event.clientX ? event.clientX - rect.left : rect.width / 2;
+          const y = event && event.clientY ? event.clientY - rect.top : rect.height / 2;
+          const pop = document.createElement('div');
+          pop.className = 'floating-gain font-mono text-xs sm:text-sm font-bold text-cyan-200';
+          pop.style.left = `${x}px`;
+          pop.style.top = `${y}px`;
+          pop.textContent = `+${formatNum(rates.clickGain)}`;
+          layer.appendChild(pop);
+          setTimeout(() => pop.remove(), 850);
+        }
+
+        renderHudAndLab();
+      }
+
+      function renderHudAndLab() {
+        const world = getActiveWorld();
+        const rates = computeRates();
+
+        document.getElementById('active-world-pill').textContent = world.name;
+        document.getElementById('hud-stardust').textContent = formatNum(state.stardust);
+        document.getElementById('hud-sps').textContent = `${formatNum(rates.sps)}/s`;
+        document.getElementById('hud-shards').textContent = `${formatNum(state.runeShards)} RS`;
+        document.getElementById('hud-rf').textContent = `${formatNum(state.rebirthSparks)} RF`;
+        document.getElementById('hud-dm').textContent = `${formatNum(state.prestigePoints)} PP • ${formatNum(state.darkMatter)} DM`;
+        document.getElementById('hud-evo-dk').textContent = `${formatNum(state.evoDna)} DNA • ${formatNum(state.dkCores)} DK`;
+
+        document.getElementById('exotic-currency-bar').innerHTML = EXOTIC_CURRENCIES.map((c) => {
+          const val = state.exoticCurrencies[c.key] || 0;
+          return `<span class="px-2 py-1 rounded-lg bg-slate-900/90 border border-slate-800 ${c.color}">${c.code}: <strong>${formatNum(val)}</strong></span>`;
+        }).join('');
+
+        document.getElementById('click-power-label').textContent = `+${formatNum(rates.clickGain)} SD / Klick`;
+        document.getElementById('core-btn-gain').textContent = `+${formatNum(rates.clickGain)} SD`;
+
+        const cps = state.clickTimestamps.filter((t) => performance.now() - t < 1000).length;
+        const cpsEl = document.getElementById('anticlicker-cps-label');
+        const boxEl = document.getElementById('anticlicker-status');
+        if (state.antiClickerDampenSec > 0) {
+          cpsEl.textContent = `Gedämpft (${state.antiClickerDampenSec.toFixed(1)}s)`;
+          cpsEl.className = 'font-mono text-amber-300';
+          boxEl.className = 'w-full mt-2 px-3 py-2 rounded-xl bg-amber-950/50 border border-amber-500/40 text-[11px] text-amber-200 flex items-center justify-between';
+        } else {
+          cpsEl.textContent = `${cps} Klicks/s`;
+          cpsEl.className = 'font-mono text-emerald-300';
+          boxEl.className = 'w-full mt-2 px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 flex items-center justify-between';
+        }
+
+        const riftBadge = document.getElementById('rift-timer-badge');
+        const riftBar = document.getElementById('rift-progress-bar');
+        const riftBtn = document.getElementById('start-rift-btn');
+        if (state.riftRemaining > 0) {
+          const pct = Math.max(0, Math.min(100, (state.riftRemaining / MAX_RIFT_DURATION_SEC) * 100));
+          riftBadge.textContent = `${state.riftRemaining.toFixed(1)}s / ${MAX_RIFT_DURATION_SEC}s`;
+          riftBadge.className = 'font-mono text-fuchsia-300';
+          riftBar.style.width = `${pct}%`;
+          riftBtn.disabled = true;
+          riftBtn.textContent = 'Quantenriss aktiv…';
+        } else {
+          riftBadge.textContent = `Max. ${MAX_RIFT_DURATION_SEC}s`;
+          riftBadge.className = 'font-mono text-slate-400';
+          riftBar.style.width = '0%';
+          riftBtn.disabled = false;
+          riftBtn.textContent = `Quantenriss öffnen (${MAX_RIFT_DURATION_SEC}s Boost)`;
+        }
+
+        document.getElementById('click-upgrades-list').innerHTML = CLICK_UPGRADES.map((u) => {
+          const lvl = state.clickUpgrades[u.id] || 0;
+          const cost = Math.floor(u.baseCost * Math.pow(u.scale, lvl));
+          const canAfford = state.stardust >= cost;
+          return `
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold text-white">${u.icon} ${u.name} <span class="text-indigo-300 font-mono">Lv.${lvl}</span></div>
+                <div class="text-[11px] text-slate-400">${u.desc}</div>
+              </div>
+              <button type="button" data-click-up="${u.id}" ${canAfford ? '' : 'disabled'} class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-mono font-bold shrink-0 cursor-pointer disabled:cursor-not-allowed">
+                ${formatNum(cost)} SD
+              </button>
+            </div>
+          `;
+        }).join('');
+
+        document.getElementById('generators-list').innerHTML = GENERATORS.map((g) => {
+          const owned = state.generators[g.id] || 0;
+          const info = getGeneratorBulk(g);
+          const prod = owned * g.baseSps * world.spsMult;
+          return `
+            <div class="p-3.5 rounded-xl bg-slate-900/85 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-xl shrink-0">${g.icon}</div>
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-display font-bold text-sm text-white">${g.name}</span>
+                    <span class="text-xs font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-400/25">${owned}x</span>
+                  </div>
+                  <div class="text-xs text-slate-400 mt-0.5">
+                    Basis: <span class="font-mono text-cyan-200">+${formatNum(g.baseSps)}/s</span> • Aktiv: <span class="font-mono text-emerald-300">${formatNum(prod)}/s</span>
+                  </div>
+                </div>
+              </div>
+              <button type="button" data-gen-id="${g.id}" ${info.canAfford ? '' : 'disabled'} class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-mono font-bold shrink-0 cursor-pointer disabled:cursor-not-allowed">
+                +${info.count} • ${formatNum(info.cost)} SD
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderExoticTab() {
+        document.getElementById('exotic-synthesis-cards').innerHTML = EXOTIC_CURRENCIES.map((c) => {
+          const bal = state.exoticCurrencies[c.key] || 0;
+          const gain = getExoticGain(c);
+          return `
+            <div class="p-4 rounded-2xl bg-slate-900/85 border border-slate-800 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-bold ${c.color}">${c.icon} ${c.name} (${c.code})</span>
+                <span class="font-mono text-xs text-white">${formatNum(bal)}</span>
+              </div>
+              <div class="text-[11px] text-slate-400 font-mono">Schwelle: ${formatNum(c.thresholdSd)} Gesamt-SD</div>
+              <div class="text-xs font-mono ${gain > 0 ? 'text-emerald-300' : 'text-slate-500'}">Verfügbar: +${formatNum(gain)} ${c.code}</div>
+            </div>
+          `;
+        }).join('');
+
+        document.getElementById('exotic-upgrades-list').innerHTML = EXOTIC_UPGRADES.map((eu) => {
+          const lvl = state.exoticUpgrades[eu.id] || 0;
+          const cost = Math.max(1, Math.floor(eu.baseCost * Math.pow(eu.scale, lvl)));
+          const bal = state.exoticCurrencies[eu.currency] || 0;
+          const canAfford = bal >= cost;
+          return `
+            <div class="p-3.5 rounded-xl bg-slate-900/85 border border-slate-800 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold text-white">${eu.name} <span class="font-mono text-cyan-300">Lv.${lvl}</span></div>
+                <div class="text-[11px] text-slate-400">${eu.desc}</div>
+              </div>
+              <button type="button" data-exotic-up="${eu.id}" ${canAfford ? '' : 'disabled'} class="px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-mono font-bold shrink-0 cursor-pointer disabled:cursor-not-allowed">
+                ${formatNum(cost)} ${eu.currency.toUpperCase()}
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderSummonTab() {
+        const worldMult = getWorldSummonCostMult();
+        const batch = getSummonBatchSize();
+        const cost = getSummonCost(batch);
+        const cdDur = getSummonCooldownDuration();
+        const cdRem = state.summonCooldownRemaining;
+        const autoCfg = getAutoSummonConfig();
+        const syn = computeSummonSynergy();
+        const luckLvl = getSummonLuckLevel();
+        const luckPct = getSummonLuckProgressPct();
+
+        document.getElementById('summon-shards-badge').textContent = `${formatNum(state.runeShards)} RS`;
+        document.getElementById('summon-world-mult-badge').textContent = `${worldMult.toFixed(2).replace('.', ',')}x Welt-Kosten`;
+        document.getElementById('summon-auto-ratio-badge').textContent = autoCfg.unlocked
+          ? `Aktiv ${batch}x / Auto ${autoCfg.batch}x (${Math.round(autoCfg.fraction * 100)}%)`
+          : `Aktiv ${batch}x / Auto gesperrt`;
+
+        const luckCost = Math.max(1, Math.floor(12 * Math.pow(2.25, luckLvl) * worldMult));
+        const canBuyLuck = luckLvl < 10 && state.runeShards >= luckCost;
+
+        const cdBadge = document.getElementById('summon-cd-badge');
+        const cdBar = document.getElementById('summon-cd-bar');
+        const summonBtn = document.getElementById('manual-summon-runes-btn');
+        document.getElementById('manual-summon-label').textContent = `🎲 ${batch}x Rune ziehen`;
+        document.getElementById('manual-summon-cost').textContent = `${formatNum(cost)} RS`;
+
+        if (cdRem > 0) {
+          const pct = Math.max(0, Math.min(100, (1 - cdRem / Math.max(0.1, cdDur)) * 100));
+          cdBadge.textContent = `Cooldown ${cdRem.toFixed(1)}s`;
+          cdBadge.className = 'font-mono text-amber-300';
+          cdBar.style.width = `${pct}%`;
+          summonBtn.disabled = true;
+        } else {
+          cdBadge.textContent = `Bereit (${cdDur.toFixed(1)}s)`;
+          cdBadge.className = 'font-mono text-emerald-300';
+          cdBar.style.width = '100%';
+          summonBtn.disabled = state.runeShards < cost;
+        }
+
+        const autoDesc = document.getElementById('summon-auto-desc');
+        const autoBtn = document.getElementById('toggle-auto-summon-btn');
+        if (!autoCfg.unlocked) {
+          autoDesc.textContent = 'Schalte „Auto-Ziehen freischalten“ rechts frei.';
+          autoBtn.textContent = 'GESPERRT';
+          autoBtn.disabled = true;
+        } else {
+          autoDesc.textContent = `Bruchteil: ${autoCfg.batch}x alle ${autoCfg.interval.toFixed(1)}s (${Math.round(autoCfg.fraction * 100)}% vom aktiven Zug).`;
+          autoBtn.disabled = false;
+          autoBtn.textContent = state.summonAutoEnabled ? 'AN' : 'AUS';
+        }
+
+        document.getElementById('summon-synergy-summary').textContent =
+          `${formatNum(syn.spsMult, 2)}x SD/s • ${formatNum(syn.clickMult, 2)}x Klick • ${formatNum(syn.exoMult, 2)}x Exotik`;
+
+        document.getElementById('summon-recent-list').innerHTML = state.summonRecentPulls.length
+          ? state.summonRecentPulls.map((p) => {
+              const meta = SUMMON_RARITY_META[p.rarity] || SUMMON_RARITY_META['Gewöhnlich'];
+              return `<div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800 flex items-center justify-between"><span>${p.symbol} ${p.name} ${p.isAuto ? '(Auto)' : ''}</span><span class="px-2 py-0.5 rounded-full border text-[10px] ${meta.badge}">${p.rarity}</span></div>`;
+            }).join('')
+          : '<div class="text-slate-500">Noch keine Runen gezogen.</div>';
+
+        document.getElementById('summon-upgrades-list').innerHTML = SUMMON_UPGRADES.map((u) => {
+          const lvl = state.summonUpgrades[u.id] || 0;
+          const maxed = lvl >= u.maxLevel;
+          const uCost = Math.max(1, Math.floor(u.baseCost * Math.pow(u.scale, lvl) * worldMult));
+          const canAfford = !maxed && state.runeShards >= uCost;
+          const luckBarHtml =
+            u.id === 'sum_luck'
+              ? `
+                <div class="mt-2 space-y-1">
+                  <div class="flex items-center justify-between text-[10px] font-mono text-emerald-300">
+                    <span>🍀 Glücks-Upgrade-Bar</span>
+                    <span>${luckPct}% (Lv.${lvl}/10)</span>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full bg-slate-950 overflow-hidden border border-emerald-500/30">
+                    <div class="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-300 transition-all duration-200" style="width: ${luckPct}%"></div>
+                  </div>
+                </div>
+              `
+              : '';
+          return `
+            <div class="p-3 rounded-xl bg-slate-900/80 border ${u.id === 'sum_luck' ? 'border-emerald-500/30' : 'border-slate-800'} flex flex-col justify-between gap-2">
+              <div>
+                <div class="flex items-center justify-between text-xs font-bold text-white"><span>${u.icon} ${u.name}</span><span class="font-mono text-cyan-300">${lvl}/${u.maxLevel}</span></div>
+                <p class="text-[11px] text-slate-400 mt-1">${u.desc}</p>
+                ${luckBarHtml}
+              </div>
+              <button type="button" data-summon-up="${u.id}" ${canAfford ? '' : 'disabled'} class="w-full py-1.5 px-3 rounded-xl ${u.id === 'sum_luck' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-indigo-600 hover:bg-indigo-500'} disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-mono font-bold cursor-pointer disabled:cursor-not-allowed">
+                ${maxed ? 'MAX ✓' : `${formatNum(uCost)} RS`}
+              </button>
+            </div>
+          `;
+        }).join('');
+
+        const uniqueCount = SUMMON_RUNES.filter((r) => (state.summonCounts[r.id] || 0) > 0).length;
+        document.getElementById('summon-unique-badge').textContent = `${uniqueCount} / ${SUMMON_RUNES.length} Typen`;
+
+        document.getElementById('summon-pool-list').innerHTML = SUMMON_RUNES.map((r) => {
+          const copies = state.summonCounts[r.id] || 0;
+          const meta = SUMMON_RARITY_META[r.rarity] || SUMMON_RARITY_META['Gewöhnlich'];
+          return `
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-white">${r.symbol} ${r.name}</span>
+                <span class="font-mono text-xs font-bold text-cyan-300">${copies}x</span>
+              </div>
+              <span class="inline-block px-2 py-0.5 rounded-full border text-[10px] ${meta.badge}">${r.rarity}</span>
+              <div class="text-[11px] text-slate-400 font-mono">
+                Additiv: +${Math.round(copies * r.spsAdd * 100)}% SD • +${Math.round(copies * r.clickAdd * 100)}% Klick
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderWorldsTab() {
+        document.getElementById('worlds-list').innerHTML = WORLDS.map((w) => {
+          const unlocked = state.unlockedWorlds.includes(w.id);
+          const active = state.activeWorld === w.id;
+          const canUnlock = !unlocked && state.totalStardustEarned >= w.reqSd && state.prestigePoints >= w.reqPrestige;
+          return `
+            <div class="p-4 rounded-2xl border flex flex-col justify-between gap-3 ${active ? 'bg-indigo-950/45 border-indigo-400/50' : 'bg-slate-900/85 border-slate-800'}">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-display font-bold text-sm text-white">${w.icon} ${w.name}</span>
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded-full ${active ? 'bg-indigo-500/25 text-indigo-200' : unlocked ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-800 text-slate-400'}">
+                    ${active ? 'AKTIV' : unlocked ? 'FREI' : 'GESPERRT'}
+                  </span>
+                </div>
+                <p class="text-xs text-slate-400 mt-1">${w.desc}</p>
+                <div class="mt-2 text-[11px] font-mono text-cyan-300">
+                  SD: ${w.spsMult}x • Exotik: ${w.exoMult}x
+                </div>
+                <div class="mt-1 text-[11px] font-mono text-amber-300/90">
+                  Benötigt: ${formatNum(w.reqSd)} Gesamt-SD • ${w.reqPrestige} PP
+                </div>
+              </div>
+              <button type="button" data-world-id="${w.id}" ${unlocked || canUnlock ? '' : 'disabled'} class="w-full py-2 px-3 rounded-xl ${active ? 'bg-indigo-600 text-white' : unlocked ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : canUnlock ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-slate-800 text-slate-500'} text-xs font-bold cursor-pointer disabled:cursor-not-allowed">
+                ${active ? 'Aktive Welt' : unlocked ? 'Welt betreten' : canUnlock ? 'Welt freischalten' : 'Noch gesperrt'}
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderTierList(containerId, list, mapKey, attrName, currVal, currCode) {
+        document.getElementById(containerId).innerHTML = list.map((u) => {
+          const lvl = state[mapKey][u.id] || 0;
+          const cost = Math.max(1, Math.floor(u.baseCost * Math.pow(u.scale, lvl)));
+          const canAfford = currVal >= cost;
+          return `
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold text-white">${u.icon} ${u.name} <span class="font-mono text-indigo-300">Lv.${lvl}</span></div>
+                <div class="text-[11px] text-slate-400">${u.desc}</div>
+              </div>
+              <button type="button" ${attrName}="${u.id}" ${canAfford ? '' : 'disabled'} class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-mono font-bold shrink-0 cursor-pointer disabled:cursor-not-allowed">
+                ${formatNum(cost)} ${currCode}
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderPrestigeTab() {
+        const rbGain = getRebirthGain();
+        const prGain = getPrestigeGain();
+        const evGain = getEvoGain();
+        const dkGain = getDkGain();
+
+        document.getElementById('rebirth-preview').textContent = `+${formatNum(rbGain)} RF verfügbar (ab 10.000 Gesamt-SD)`;
+        document.getElementById('trigger-rebirth-btn').disabled = rbGain <= 0;
+
+        document.getElementById('prestige-preview').textContent = `+${formatNum(prGain.pp)} PP / +${formatNum(prGain.dm)} DM (ab 100.000 Gesamt-SD)`;
+        document.getElementById('trigger-prestige-btn').disabled = prGain.pp <= 0;
+
+        document.getElementById('evo-preview').textContent = `+${formatNum(evGain)} DNA verfügbar (ab 1.000.000 Gesamt-SD)`;
+        document.getElementById('trigger-evo-btn').disabled = evGain <= 0;
+
+        document.getElementById('dk-preview').textContent = `+${formatNum(dkGain)} DK verfügbar (ab 10.000.000 Gesamt-SD)`;
+        document.getElementById('trigger-dk-btn').disabled = dkGain <= 0;
+
+        renderTierList('rebirth-upgrades-list', REBIRTH_UPGRADES, 'rebirthUpgrades', 'data-rb-up', state.rebirthSparks, 'RF');
+        renderTierList('prestige-upgrades-list', PRESTIGE_UPGRADES, 'prestigeUpgrades', 'data-p-up', state.prestigePoints, 'PP');
+        renderTierList('evo-upgrades-list', EVO_UPGRADES, 'evoUpgrades', 'data-ev-up', state.evoDna, 'DNA');
+        renderTierList('dk-upgrades-list', DK_UPGRADES, 'dkUpgrades', 'data-dk-up', state.dkCores, 'DK');
+      }
+
+      function renderStatsAndLeaderboard() {
+        const totalGens = Object.values(state.generators).reduce((a, b) => a + b, 0);
+        const totalSummons = Object.values(state.summonCounts).reduce((a, b) => a + b, 0);
+        const stats = [
+          ['Gesamt-Staub', formatNum(state.totalStardustEarned)],
+          ['Klicks gesamt', formatNum(state.totalClicks)],
+          ['Generatoren', formatNum(totalGens)],
+          ['Gezogene Runen', formatNum(totalSummons)],
+          ['Spielzeit', `${Math.floor(state.playTimeSec)}s`],
+          ['Rebirth / Prestige', `${state.rebirthCount} / ${state.prestigeCount}`],
+          ['Evo / DK', `${state.evoCount} / ${state.dkCount}`],
+          ['Welten frei', `${state.unlockedWorlds.length} / ${WORLDS.length}`]
+        ];
+        document.getElementById('stats-grid').innerHTML = stats.map(([k, v]) => `
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+            <div class="text-[10px] text-slate-400">${k}</div>
+            <div class="text-xs font-bold text-white mt-0.5">${v}</div>
+          </div>
+        `).join('');
+
+        const playerScore = Math.floor(
+          state.totalStardustEarned +
+          state.unlockedWorlds.length * 250000 +
+          (state.rebirthCount + state.prestigeCount * 3 + state.evoCount * 10 + state.dkCount * 25) * 100000
+        );
+        const entries = [
+          ...RIVAL_LABS.map((r) => ({ name: r.name, score: r.score, isPlayer: false })),
+          { name: 'Dein Sternenstaub-Labor', score: playerScore, isPlayer: true }
+        ].sort((a, b) => b.score - a.score);
+
+        const rankIdx = entries.findIndex((e) => e.isPlayer);
+        document.getElementById('leaderboard-player-rank').textContent = `Dein Rang: #${rankIdx + 1} von ${entries.length}`;
+
+        document.getElementById('leaderboard-list').innerHTML = entries.map((e, i) => `
+          <div class="p-3 rounded-xl border flex items-center justify-between text-xs ${e.isPlayer ? 'bg-indigo-950/55 border-indigo-400/50 text-white font-bold' : 'bg-slate-900/80 border-slate-800 text-slate-300'}">
+            <span>#${i + 1} ${e.name} ${e.isPlayer ? '(Du)' : ''}</span>
+            <span class="font-mono text-amber-300">${formatNum(e.score)} Pkt</span>
+          </div>
+        `).join('');
+      }
+
+      function renderAchievements() {
+        const set = new Set(state.unlockedAchievements);
+        const mult = getAchievementMult();
+        document.getElementById('achievements-progress-badge').textContent = `${set.size} / ${ACHIEVEMENTS.length} Freigeschaltet`;
+        document.getElementById('achievements-bonus-badge').textContent = `Erfolgs-Boost: ${mult.toFixed(2).replace('.', ',')}x`;
+
+        document.getElementById('achievements-list').innerHTML = ACHIEVEMENTS.map((ach) => {
+          const done = set.has(ach.id);
+          return `
+            <div class="p-4 rounded-2xl border ${done ? 'bg-emerald-950/35 border-emerald-400/45 text-white' : 'bg-slate-900/80 border-slate-800 text-slate-300'}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-xl">${ach.icon}</span>
+                  <div>
+                    <div class="text-xs sm:text-sm font-bold text-white">${ach.name}</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">${ach.desc}</div>
+                  </div>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full ${done ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-800 text-slate-400'}">
+                  ${done ? 'ERLEDIGT' : 'OFFEN'}
+                </span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderAll() {
+        renderHudAndLab();
+        renderExoticTab();
+        renderSummonTab();
+        renderWorldsTab();
+        renderPrestigeTab();
+        renderStatsAndLeaderboard();
+        renderAchievements();
+      }
+
+      function saveGame() {
+        try {
+          localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        } catch (_err) {
+          // Storage ggf. nicht verfügbar
+        }
+      }
+
+      function loadGame() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          const fresh = createFreshState();
+          state = {
+            ...fresh,
+            ...parsed,
+            generators: { ...fresh.generators, ...(parsed.generators || {}) },
+            clickUpgrades: { ...fresh.clickUpgrades, ...(parsed.clickUpgrades || {}) },
+            exoticCurrencies: { ...fresh.exoticCurrencies, ...(parsed.exoticCurrencies || {}) },
+            exoticUpgrades: { ...fresh.exoticUpgrades, ...(parsed.exoticUpgrades || {}) },
+            summonCounts: { ...fresh.summonCounts, ...(parsed.summonCounts || {}) },
+            summonUpgrades: { ...fresh.summonUpgrades, ...(parsed.summonUpgrades || {}) },
+            rebirthUpgrades: { ...fresh.rebirthUpgrades, ...(parsed.rebirthUpgrades || {}) },
+            prestigeUpgrades: { ...fresh.prestigeUpgrades, ...(parsed.prestigeUpgrades || {}) },
+            evoUpgrades: { ...fresh.evoUpgrades, ...(parsed.evoUpgrades || {}) },
+            dkUpgrades: { ...fresh.dkUpgrades, ...(parsed.dkUpgrades || {}) },
+            unlockedWorlds: Array.isArray(parsed.unlockedWorlds) && parsed.unlockedWorlds.length ? parsed.unlockedWorlds : ['w1'],
+            summonRecentPulls: Array.isArray(parsed.summonRecentPulls) ? parsed.summonRecentPulls.slice(0, 12) : [],
+            unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
+            clickTimestamps: []
+          };
+          evaluateAchievements();
+        } catch (_err) {
+          state = createFreshState();
+        }
+      }
+
+      function switchTab(tabId) {
+        activeTab = tabId;
+        document.querySelectorAll('.tab-panel').forEach((panel) => {
+          panel.classList.toggle('hidden', panel.id !== `tab-${tabId}`);
+        });
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          const active = btn.dataset.tab === tabId;
+          btn.className = `tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap cursor-pointer ${
+            active ? 'bg-indigo-600 text-white shadow' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700/80'
+          }`;
+        });
+        renderAll();
+      }
+
+      function bindEvents() {
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        document.getElementById('app-main').addEventListener('click', (e) => {
+          const target = e.target;
+          if (!target || typeof target.closest !== 'function') return;
+
+          const genBtn = target.closest('[data-gen-id]');
+          if (genBtn) return buyGenerator(genBtn.getAttribute('data-gen-id'));
+
+          const clickUpBtn = target.closest('[data-click-up]');
+          if (clickUpBtn) return buyClickUpgrade(clickUpBtn.getAttribute('data-click-up'));
+
+          const exoUpBtn = target.closest('[data-exotic-up]');
+          if (exoUpBtn) return buyExoticUpgrade(exoUpBtn.getAttribute('data-exotic-up'));
+
+          const sumUpBtn = target.closest('[data-summon-up]');
+          if (sumUpBtn) return buySummonUpgrade(sumUpBtn.getAttribute('data-summon-up'));
+
+          const worldBtn = target.closest('[data-world-id]');
+          if (worldBtn) return selectOrUnlockWorld(worldBtn.getAttribute('data-world-id'));
+
+          const rbBtn = target.closest('[data-rb-up]');
+          if (rbBtn) return buyTierUpgrade(REBIRTH_UPGRADES, 'rebirthUpgrades', rbBtn.getAttribute('data-rb-up'), 'rebirthSparks');
+
+          const pBtn = target.closest('[data-p-up]');
+          if (pBtn) return buyTierUpgrade(PRESTIGE_UPGRADES, 'prestigeUpgrades', pBtn.getAttribute('data-p-up'), 'prestigePoints');
+
+          const evBtn = target.closest('[data-ev-up]');
+          if (evBtn) return buyTierUpgrade(EVO_UPGRADES, 'evoUpgrades', evBtn.getAttribute('data-ev-up'), 'evoDna');
+
+          const dkBtn = target.closest('[data-dk-up]');
+          if (dkBtn) return buyTierUpgrade(DK_UPGRADES, 'dkUpgrades', dkBtn.getAttribute('data-dk-up'), 'dkCores');
+        });
+
+        document.getElementById('stardust-core-btn').addEventListener('click', handleCoreClick);
+
+        document.getElementById('start-rift-btn').addEventListener('click', () => {
+          if (state.riftRemaining > 0) return;
+          state.riftRemaining = MAX_RIFT_DURATION_SEC;
+          showToast(`Quantenriss geöffnet (${MAX_RIFT_DURATION_SEC}s)!`, 'success');
+          renderHudAndLab();
+        });
+
+        document.getElementById('buy-multiplier-bar').addEventListener('click', (e) => {
+          const btn = e.target.closest('.mult-btn');
+          if (!btn) return;
+          state.buyMultiplier = btn.dataset.mult;
+          document.querySelectorAll('.mult-btn').forEach((b) => {
+            const active = b.dataset.mult === state.buyMultiplier;
+            b.className = `mult-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold cursor-pointer ${
+              active ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+            }`;
+          });
+          renderHudAndLab();
+        });
+
+        document.getElementById('synthesize-exotic-btn').addEventListener('click', synthesizeAllExotic);
+
+        document.getElementById('manual-summon-runes-btn').addEventListener('click', () => {
+          performSummon(getSummonBatchSize(), false);
+        });
+
+        document.getElementById('toggle-auto-summon-btn').addEventListener('click', () => {
+          const cfg = getAutoSummonConfig();
+          if (!cfg.unlocked) return;
+          state.summonAutoEnabled = !state.summonAutoEnabled;
+          state.summonAutoTimer = 0;
+          renderSummonTab();
+        });
+
+        document.getElementById('trigger-rebirth-btn').addEventListener('click', triggerRebirth);
+        document.getElementById('trigger-prestige-btn').addEventListener('click', triggerPrestige);
+        document.getElementById('trigger-evo-btn').addEventListener('click', triggerEvolution);
+        document.getElementById('trigger-dk-btn').addEventListener('click', triggerConvergence);
+
+        document.getElementById('export-save-btn').addEventListener('click', () => {
+          const area = document.getElementById('save-code-area');
+          area.value = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+          area.select();
+          try {
+            document.execCommand('copy');
+            showToast('Save-Code kopiert!', 'success');
+          } catch (_e) {
+            showToast('Save-Code erstellt.', 'info');
+          }
+        });
+
+        document.getElementById('import-save-btn').addEventListener('click', () => {
+          const area = document.getElementById('save-code-area');
+          const raw = area.value.trim();
+          if (!raw) return;
+          try {
+            const parsed = JSON.parse(decodeURIComponent(escape(atob(raw))));
+            const fresh = createFreshState();
+            state = {
+              ...fresh,
+              ...parsed,
+              generators: { ...fresh.generators, ...(parsed.generators || {}) },
+              clickUpgrades: { ...fresh.clickUpgrades, ...(parsed.clickUpgrades || {}) },
+              exoticCurrencies: { ...fresh.exoticCurrencies, ...(parsed.exoticCurrencies || {}) },
+              exoticUpgrades: { ...fresh.exoticUpgrades, ...(parsed.exoticUpgrades || {}) },
+              summonCounts: { ...fresh.summonCounts, ...(parsed.summonCounts || {}) },
+              summonUpgrades: { ...fresh.summonUpgrades, ...(parsed.summonUpgrades || {}) },
+              rebirthUpgrades: { ...fresh.rebirthUpgrades, ...(parsed.rebirthUpgrades || {}) },
+              prestigeUpgrades: { ...fresh.prestigeUpgrades, ...(parsed.prestigeUpgrades || {}) },
+              evoUpgrades: { ...fresh.evoUpgrades, ...(parsed.evoUpgrades || {}) },
+              dkUpgrades: { ...fresh.dkUpgrades, ...(parsed.dkUpgrades || {}) },
+              unlockedWorlds: Array.isArray(parsed.unlockedWorlds) && parsed.unlockedWorlds.length ? parsed.unlockedWorlds : ['w1'],
+              unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : [],
+              clickTimestamps: []
+            };
+            evaluateAchievements();
+            showToast('Spielstand importiert!', 'success');
+            renderAll();
+          } catch (_e) {
+            showToast('Ungültiger Save-Code!', 'warn');
+          }
+        });
+
+        document.getElementById('hard-reset-btn').addEventListener('click', () => {
+          state = createFreshState();
+          saveGame();
+          showToast('Spielstand zurückgesetzt.', 'info');
+          renderAll();
+        });
+      }
+
+      function gameLoop(now) {
+        const dt = Math.min(1.0, Math.max(0, (now - lastFrameTime) / 1000));
+        lastFrameTime = now;
+
+        state.playTimeSec += dt;
+
+        const rates = computeRates();
+        if (rates.sps > 0) {
+          const gained = rates.sps * dt;
+          state.stardust += gained;
+          state.totalStardustEarned += gained;
+        }
+
+        if (state.riftRemaining > 0) {
+          state.riftRemaining = Math.max(0, state.riftRemaining - dt);
+        }
+
+        if (state.antiClickerDampenSec > 0) {
+          state.antiClickerDampenSec = Math.max(0, state.antiClickerDampenSec - dt);
+        }
+
+        if (state.summonCooldownRemaining > 0) {
+          state.summonCooldownRemaining = Math.max(0, state.summonCooldownRemaining - dt);
+        }
+
+        const autoCfg = getAutoSummonConfig();
+        if (autoCfg.unlocked && state.summonAutoEnabled) {
+          state.summonAutoTimer += dt;
+          if (state.summonAutoTimer >= autoCfg.interval) {
+            state.summonAutoTimer = 0;
+            performSummon(autoCfg.batch, true);
+          }
+        } else {
+          state.summonAutoTimer = 0;
+        }
+
+        if (now - lastUiRenderTime >= 160) {
+          lastUiRenderTime = now;
+          evaluateAchievements();
+          renderHudAndLab();
+          if (activeTab === 'exotic') renderExoticTab();
+          if (activeTab === 'summon') renderSummonTab();
+          if (activeTab === 'worlds') renderWorldsTab();
+          if (activeTab === 'prestige') renderPrestigeTab();
+          if (activeTab === 'stats') renderStatsAndLeaderboard();
+          if (activeTab === 'achievements') renderAchievements();
+        }
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      loadGame();
+      bindEvents();
+      renderAll();
+      setInterval(saveGame, 10000);
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>
